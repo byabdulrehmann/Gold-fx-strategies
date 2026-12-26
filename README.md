@@ -2,7 +2,7 @@
 
 **Can a simple moving-average rule beat just holding gold? From January 2021 to December 2026, no.** The crossover turned $1 into $1.43, while buy and hold turned it into $1.92.
 
-![Crossover against buy and hold](results/crossover_growth.png)
+![Crossover against buy and hold](results/crossover_report.png)
 
 | January 2021 to 24 December 2026 | Crossover | Buy and hold |
 |---|---|---|
@@ -21,8 +21,6 @@ An exponentially weighted moving average (EWMA) is an average price that gives r
 2. **Sell** and hold cash when it drops back under.
 3. **Shift every signal by one day**, so each day's position uses only the previous close.
 4. **Pay** 2 basis points on every buy and sell. Cash earns nothing.
-
-![Buy and sell signals](results/crossover_signals.png)
 
 ## Why it lost
 
@@ -172,7 +170,7 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 pytest
-python crossover.py
+python crossover.py   # prints the result and opens the chart
 python ewma.py
 python study.py
 ```
