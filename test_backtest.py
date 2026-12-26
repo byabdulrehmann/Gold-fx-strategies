@@ -87,6 +87,13 @@ def test_long_or_cash_trades_the_day_after_the_cross():
     pd.testing.assert_frame_equal(table[before], crossover.backtest(changed, 5, 20)[before])
 
 
+def test_worked_example_matches_hand_calculation():
+    table = crossover.averages_example()
+    assert table["Fast"].tolist() == pytest.approx([100, 105, 112.5, 106.25, 98.125])
+    assert table["Slow"].tolist() == pytest.approx([100, 102, 105.6, 104.48, 101.584])
+    assert table["Signal"].tolist() == ["wait", "buy", "keep", "keep", "sell"]
+
+
 def test_carry_buys_high_rates_and_sells_low_rates():
     rates = pd.DataFrame({"AUD": [0.05], "EUR": [0.02], "JPY": [0.0], "CHF": [0.0], "USD": [0.03]})
     signal = bt.carry_signal(rates).iloc[0]
