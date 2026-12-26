@@ -1,0 +1,7 @@
+,,Alpha,t-stat,Beta
+Full,vs always long all,0.0059,0.1662,0.0111
+Full,vs always long gold,-0.011,-0.3111,0.1567
+Design,vs always long all,0.0557,1.0735,0.1737
+Design,vs always long gold,0.0345,0.6636,0.2886
+Held-out,vs always long all,-0.0676,-1.4875,-0.1361
+Held-out,vs always long gold,-0.0559,-1.2063,0.0301
