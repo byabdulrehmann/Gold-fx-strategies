@@ -51,7 +51,7 @@ def plot_growth(books, title, note, file):
                     textcoords="offset points", va="center", color=INK, fontsize=10)
     ax.set_yscale("log")
     limits = ax.get_ylim()
-    ax.set_yticks([0.5, 1, 2, 4, 8], ["$0.50", "$1", "$2", "$4", "$8"])
+    ax.set_yticks([0.75, 1, 1.5, 2, 4, 8], ["$0.75", "$1", "$1.50", "$2", "$4", "$8"])
     ax.set_ylim(limits)  # ticks outside the data would stretch the axis
     ax.minorticks_off()
     ax.grid(axis="y", color=GRID, lw=0.8)
