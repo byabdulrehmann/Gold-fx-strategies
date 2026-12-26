@@ -1,19 +1,49 @@
-# Do trend and carry work on gold and FX?
+# EWMA crossover backtest on gold and FX
 
-**Not in this test.** I tested two of the best-known strategies in currency markets, with realistic costs and a held-out period from 2015 to 2026. Neither showed evidence of an edge.
+**The famous 50/200-day crossover was the best of 15 pairs on gold before 2015, then ranked 13th of 15 afterwards.** This project tests the crossover with realistic costs and a held-out period from 2015 to 2026, then compares it with two other well-known strategies, trend and carry. None of them showed reliable evidence of an edge.
 
 | Held-out, after costs | Markets | Return a year | Volatility | Sharpe (95% interval) | Max drawdown |
 |---|---|---|---|---|---|
+| EWMA 50/200 | Gold | 1.3% | 18.7% | 0.07 (-0.46 to 0.62) | -57% |
+| EWMA 50/200 | Gold and 7 currencies | -3.8% | 23.0% | -0.17 (-0.70 to 0.35) | -69% |
 | Trend | Gold and 7 currencies | -5.3% | 17.8% | -0.30 (-0.84 to 0.20) | -63% |
 | Trend | 7 currencies | -6.3% | 18.9% | -0.33 (-0.88 to 0.17) | -69% |
 | Carry | 7 currencies | -1.2% | 9.7% | -0.13 (-0.68 to 0.47) | -37% |
 
 Returns are arithmetic averages in excess of cash. Every interval includes zero, so this does not prove that the strategies must lose.
 
-![Carry against trend](results/carry_vs_trend.png)
+## EWMA crossover
 
-- **Carry lost less, but not because it was clearly better.** It ran at half the volatility, and the Sharpe intervals overlap almost completely.
-- **The two are unrelated.** Their daily correlation is 0.02, which would make them useful together if either made money.
+An exponentially weighted moving average (EWMA) is an average price that gives recent days more weight. When the fast average is above the slow one, the market is rising.
+
+![The crossover on gold](results/ewma_signal.png)
+
+### Rules
+
+The 50/200 pair was committed to this repository before the first run.
+
+1. **Signal:** buy while the 50-day EWMA is above the 200-day EWMA, and sell short while it is below.
+2. **Size, timing and costs:** the same as for the other strategies, listed under [Trend](#trend).
+
+### What I found
+
+![Growth of the crossover](results/ewma_growth.png)
+
+| Gold, after costs | 2003 to 2014 Sharpe | 2015 to 2026 Sharpe |
+|---|---|---|
+| EWMA 50/200, long or short | 0.68 | 0.07 |
+| EWMA 50/200, long or flat | 0.75 | 0.39 |
+| Always long gold | 0.58 | 0.55 |
+
+- **It did not beat holding gold.** Its held-out alpha against always holding gold was -3.0% a year (t = -0.6).
+- **Shorting gold hurt.** Moving to cash instead of going short did better, but still trailed holding gold in the held-out years.
+- **Costs are not the reason.** There were only 31 crossovers in 23 years. With zero costs the held-out Sharpe is 0.11.
+
+### Does the best pair keep winning?
+
+![Every pair, before and after 2015](results/ewma_grid.png)
+
+No. Pairs that did well before 2015 tended to do worse afterwards: the rank correlation between the two periods is -0.37 on gold and -0.56 across all eight markets. The pairs are similar to each other, so treat this as a warning rather than proof. On gold, choosing the best backtest would have picked one of the weakest pairs for the next 12 years. Across all eight markets, every pair lost money after 2015.
 
 ## Trend
 
@@ -72,6 +102,13 @@ The rules were committed to this repository before the first run.
 - **Losses came in sudden drops.** The largest were in 2008, January 2015, when the Swiss franc was unpegged, and March 2020.
 - **No variant rescues it.** Across two other ways of building the signal, and removing each currency in turn, the held-out Sharpe ranged from -0.33 to 0.07.
 
+## Carry against trend
+
+![Carry against trend](results/carry_vs_trend.png)
+
+- **Carry lost less, but not because it was clearly better.** It ran at half the volatility, and the Sharpe intervals overlap almost completely.
+- **The two are unrelated.** Their daily correlation is 0.02, which would make them useful together if either made money.
+
 ## Avoiding a fake result
 
 - **Overnight interest is included.** Returns include the interest-rate gap between currencies. Gold is charged the dollar rate.
@@ -80,7 +117,7 @@ The rules were committed to this repository before the first run.
 
 ## Limitations
 
-- The held-out period was not used for tuning, but it is not perfectly clean. Both strategies were already well known, and so were their weak years after 2008. Carry was also tested after the trend result had been seen.
+- The held-out period was not used for tuning, but it is not perfectly clean. All three strategies were already well known, and so were the weak years for trend and carry after 2008. Carry and the crossover were also tested after the trend result had been seen.
 - Trading costs are assumptions, not quotes from a broker.
 - FX prices are Federal Reserve noon rates, which cannot be traded exactly.
 - Gold uses unadjusted front-month futures. Subtracting the dollar interest rate approximates the cost of rolling contracts.
@@ -96,9 +133,10 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 pytest
+python ewma.py
 python study.py
 ```
 
-`data.py` loads data, `backtest.py` holds the rules and `study.py` produces the tables and charts.
+`data.py` loads data, `backtest.py` holds the rules, `ewma.py` runs the crossover study and `study.py` runs trend and carry.
 
 Data: [FRED](https://fred.stlouisfed.org) (Federal Reserve H.10, OECD) and Yahoo Finance. The trend method follows Moskowitz, Ooi and Pedersen, "Time Series Momentum" (2012). The rank-based carry signal follows Koijen, Moskowitz, Pedersen and Vrugt, "Carry" (2018). For research only, not investment advice.
