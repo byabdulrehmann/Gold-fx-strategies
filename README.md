@@ -32,6 +32,70 @@ Results move with small timing changes. Shifting signals by two days instead of 
 
 50/200 was the worst of 15 pairs in this period, and five pairs beat buy and hold. That is only known in hindsight, which leads to the next question.
 
+# Day trading gold with $1,000
+
+**Can simple rules day trade gold from a $1,000 account? Not in the Asian session, where every rule lost about 90%. In New York the best one broke even over six years, while buying gold and waiting made $924.**
+
+![What $1,000 became in each session](results/sessions.png)
+
+| January 2021 to 24 December 2026, after costs | $1,000 became | Win rate | Worst fall | Longest losing run | Trades the account could take |
+|---|---|---|---|---|---|
+| Asian, breakout | $115 | 32% | -89% | 18 | 50% |
+| Asian, crossover | $99 | 28% | -92% | 23 | 38% |
+| Asian, always buy | $91 | 28% | -91% | 20 | 35% |
+| New York, breakout | $1,018 | 44% | -30% | 10 | 75% |
+| New York, crossover | $387 | 40% | -63% | 9 | 53% |
+| New York, always buy | $304 | 40% | -70% | 12 | 46% |
+| Buy gold and wait | $1,924 | | -34% | | |
+
+The New York breakout result is partly luck. $1,000 was often too small for a trade, so the account skipped a quarter of them. Taking every trade at the same 1% risk would have left $662.
+
+## Session rules
+
+Committed before the first run. Each session is tested with its own $1,000.
+
+- **Hours:** Asian is 08:00 to 16:00 in Tokyo, New York is 08:00 to 16:00 in New York. Every trade closes by the end of its session, and there is at most one a day.
+- **Breakout:** after the first hour, follow the first 15-minute close outside that hour's range. The stop goes on the other side of the range.
+- **Crossover:** after the first hour, buy if the 50-bar EWMA is above the 200-bar one, otherwise sell short. The stop is one first-hour range away.
+- **Always buy:** the same as the crossover but always long, as a benchmark.
+- **Size:** risk 1% of the balance, in steps of 0.01 lot (one ounce). If that is too small for one ounce, take one ounce only if it risks 2% or less, otherwise skip. Leverage is capped at 20.
+- **Costs:** 2 basis points on entry and on exit, for spread and slippage.
+
+## Why the sessions differ
+
+**Costs decide the Asian session.** For most of these years gold moved only about 0.11% in the first Asian hour, so stops were tight, and a round trip costs 0.04%. Before costs, all three Asian rules earned roughly nothing.
+
+| Average result per trade, risking 1% | No costs | 1 bp a side | 2 bps a side | 4 bps a side |
+|---|---|---|---|---|
+| Asian, breakout | 0.00% | -0.12% | -0.24% | -0.49% |
+| Asian, crossover | 0.06% | -0.10% | -0.25% | -0.57% |
+| New York, breakout | 0.06% | 0.02% | -0.02% | -0.11% |
+| New York, crossover | 0.05% | 0.00% | -0.04% | -0.14% |
+
+Half the measured spread was about 1 basis point, so the 1 bp column is close to paying the spread with no slippage. Even there, no rule shows a reliable edge: the best is the New York breakout, with a t-statistic of 0.6 where about 2 is the usual minimum.
+
+## Going into 2027
+
+A normal session in 2026, per ounce, which is 0.01 lot:
+
+| Median | Asian | New York |
+|---|---|---|
+| First-hour range | $14.13 | $25.30 |
+| Whole-session range | $53.88 | $60.80 |
+| Measured spread | $0.71 | $0.60 |
+| Balance needed to risk 1% on 0.01 lot | $1,413 | $2,530 |
+
+- **$1,000 is small for gold now.** With a normal first-hour stop, the smallest lot risks about 1.4% in the Asian session and 2.5% in New York.
+- **Compare the stop with the cost.** The tighter the stop, the more of each trade goes to the spread.
+- **Expect long losing runs.** The New York rules lost 9 to 12 times in a row, and the Asian ones 18 to 23.
+- **Compare with doing nothing.** Buying gold once beat all six tests.
+
+These figures describe 2026. Gold's range can change quickly, so rerun them on newer data.
+
+## A price source that gave a false result
+
+The first run used PAXG, a gold-backed token, and showed even larger losses. A check caught it: with no costs, always buying and always selling should cancel out, but both lost. From 2021 to 2024 the token's thin trading made its price jitter enough to hit stops. The test was rerun with the same rules on Dukascopy spot gold, where they cancel to about zero.
+
 # Stress test: does it hold up over 23 years?
 
 Seven trades are too few to judge a rule. The rest of this project tests the crossover from 2003 to 2026, holds back 2015 onwards, and compares it with two other well-known strategies, trend and carry.
@@ -155,7 +219,8 @@ The rules were committed to this repository before the first run.
 
 - The held-out period was not used for tuning, but it is not perfectly clean. All three strategies were already well known, and so were the weak years for trend and carry after 2008. Carry and the crossover were also tested after the trend result had been seen.
 - The 2021 to 2026 backtest uses gold futures prices as a stand-in for owning gold, and leaves out storage or fund fees. Data runs to 24 December 2026.
-- Trading costs are assumptions, not quotes from a broker.
+- Trading costs are assumptions, not quotes from a broker. In the session test the spread is measured, but at Dukascopy, and other brokers may charge more.
+- The session test cannot see the order of prices inside a 15-minute bar. It assumes stops fill at their price unless a bar opens beyond them. It tests three simple rules, not every way to day trade.
 - FX prices are Federal Reserve noon rates, which cannot be traded exactly.
 - Gold uses unadjusted front-month futures. Subtracting the dollar interest rate approximates the cost of rolling contracts.
 - Euro and UK interest-rate series end in January 2026, so the last value is carried forward. Ending the carry test in February 2026 gives a similar result (Sharpe -0.19).
@@ -171,10 +236,11 @@ python -m venv .venv
 pip install -r requirements.txt
 pytest
 python crossover.py   # prints the result and opens the chart
+python sessions.py    # day trading with $1,000; the first download takes a few minutes
 python ewma.py
 python study.py
 ```
 
-`data.py` loads data, `backtest.py` holds the rules, `crossover.py` runs the 2021 to 2026 backtest, `ewma.py` runs the 23-year crossover test and `study.py` runs trend and carry.
+`data.py` loads data, `backtest.py` holds the rules, `crossover.py` runs the 2021 to 2026 backtest, `sessions.py` runs the day trading test, `ewma.py` runs the 23-year crossover test and `study.py` runs trend and carry.
 
-Data: [FRED](https://fred.stlouisfed.org) (Federal Reserve H.10, OECD) and Yahoo Finance. The trend method follows Moskowitz, Ooi and Pedersen, "Time Series Momentum" (2012). The rank-based carry signal follows Koijen, Moskowitz, Pedersen and Vrugt, "Carry" (2018). For research only, not investment advice.
+Data: [FRED](https://fred.stlouisfed.org) (Federal Reserve H.10, OECD) Yahoo Finance and [Dukascopy](https://www.dukascopy.com) (15-minute spot gold). The trend method follows Moskowitz, Ooi and Pedersen, "Time Series Momentum" (2012). The rank-based carry signal follows Koijen, Moskowitz, Pedersen and Vrugt, "Carry" (2018). For research only, not investment advice.
