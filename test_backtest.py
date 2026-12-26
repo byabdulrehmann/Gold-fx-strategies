@@ -60,5 +60,11 @@ def test_interest_gap_uses_calendar_days_and_yesterdays_rate():
     assert excess_returns(spot, rates)["AUD"].iloc[0] == pytest.approx(0.04 * 3 / 365)
 
 
+def test_carry_buys_high_rates_and_sells_low_rates():
+    rates = pd.DataFrame({"AUD": [0.05], "EUR": [0.02], "JPY": [0.0], "CHF": [0.0], "USD": [0.03]})
+    signal = bt.carry_signal(rates).iloc[0]
+    assert signal.to_dict() == {"AUD": 1.0, "EUR": 0.0, "JPY": -0.75, "CHF": -0.75}
+
+
 def test_drawdown_counts_a_loss_on_the_first_day():
     assert bt.stats(pd.Series([-0.1, 0.05]))["Max drawdown"] == pytest.approx(-0.1)

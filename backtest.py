@@ -1,4 +1,4 @@
-"""Trend-following rules and backtest. Every parameter was fixed before the first performance run."""
+"""Trend and carry rules, and the backtest. Every parameter was fixed before the first performance run."""
 import numpy as np
 import pandas as pd
 
@@ -16,6 +16,12 @@ FINANCING = 0.005  # assumed broker markup per year on the size of every open po
 def trend_signal(returns, lookbacks=LOOKBACKS):
     """Average direction of past excess returns, from -1 (all down) to +1 (all up)."""
     return sum(np.sign(returns.rolling(n).sum()) for n in lookbacks) / len(lookbacks)
+
+
+def carry_signal(rates):
+    """Rank currencies by interest rate, from -1 (lowest) to +1 (highest). The dollar is ranked too."""
+    rank = rates.rank(axis=1)  # ties share the average rank
+    return (2 * (rank - 1) / (rates.shape[1] - 1) - 1).drop(columns="USD")
 
 
 def target_weights(returns, signal):
