@@ -61,6 +61,42 @@ def cached(name, fetch):
     return pd.read_csv(path, index_col=0, parse_dates=True).iloc[:, 0]
 
 
+def cached_bars(name, fetch):
+    """Intraday open/high/low/close bars, indexed by UTC start time."""
+    path = CACHE / f"{name}.csv"
+    if not path.exists():
+        CACHE.mkdir(exist_ok=True)
+        fetch().to_csv(path)
+    return pd.read_csv(path, index_col=0, parse_dates=True)
+
+
+def paxg_15m(start="2020-12-01", end="2026-12-25"):
+    """15-minute bars of PAXG, a token backed by one ounce of gold (Binance public data)."""
+    starts = range(int(pd.Timestamp(start, tz="UTC").timestamp() * 1000),
+                   int(pd.Timestamp(end, tz="UTC").timestamp() * 1000), 1000 * 900_000)
+
+    def page(t):
+        return _get("https://data-api.binance.vision/api/v3/klines", params={
+            "symbol": "PAXGUSDT", "interval": "15m", "startTime": t, "limit": 1000}).json()
+
+    with ThreadPoolExecutor(6) as pool:
+        rows = [r[:5] for rows in pool.map(page, starts) for r in rows]
+    df = pd.DataFrame(rows, columns=["Time", "Open", "High", "Low", "Close"]).astype(float)
+    df.index = pd.to_datetime(df.pop("Time"), unit="ms", utc=True)
+    df = df[~df.index.duplicated()].sort_index()
+    return df[df.index < pd.Timestamp(end, tz="UTC")]
+
+
+def futures_1h():
+    """Hourly COMEX gold futures bars. Yahoo only keeps the last 730 days."""
+    r = _get("https://query1.finance.yahoo.com/v8/finance/chart/GC=F", params={"range": "730d", "interval": "1h"},
+             headers={"User-Agent": "Mozilla/5.0"}).json()["chart"]["result"][0]
+    q = r["indicators"]["quote"][0]
+    df = pd.DataFrame({c: q[c.lower()] for c in ("Open", "High", "Low", "Close")},
+                      index=pd.to_datetime(r["timestamp"], unit="s", utc=True).rename("Time"))
+    return df.dropna()
+
+
 def load():
     """Return (spot, rates): dollars per unit of each asset, and annual rates in decimals."""
     jobs = {"XAU": yahoo_gold}

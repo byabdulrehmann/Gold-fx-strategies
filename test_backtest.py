@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 import backtest as bt
+import sessions
 import crossover
 from data import excess_returns
 
@@ -102,3 +103,41 @@ def test_carry_buys_high_rates_and_sells_low_rates():
 
 def test_drawdown_counts_a_loss_on_the_first_day():
     assert bt.stats(pd.Series([-0.1, 0.05]))["Max drawdown"] == pytest.approx(-0.1)
+
+
+def _session(prices):
+    """An 8-hour New York session of 15-minute bars that open at the previous close."""
+    close = np.array(prices, dtype=float)
+    open_ = np.r_[close[0], close[:-1]]
+    index = pd.date_range("2026-01-06 13:00", periods=32, freq="15min", tz="UTC")
+    return pd.DataFrame({"Open": open_, "High": np.maximum(open_, close), "Low": np.minimum(open_, close),
+                         "Close": close, "Up": True}, index=index)
+
+
+def test_breakout_enters_after_signal_and_respects_stop():
+    # First hour spans 100 to 102, bar 5 closes at 103, then the price falls through the stop at 100
+    t = _session([100, 102, 101, 101, 101, 103, 103] + [99] * 25)
+    assert sessions.day_trade(t, 4, "Breakout") == (1, 103, 100, 100)
+    winner = _session([100, 102, 101, 101, 101, 103, 103] + [110] * 25)
+    assert sessions.day_trade(winner, 4, "Breakout") == (1, 103, 100, 110)
+    assert sessions.day_trade(_session([100, 102] + [101] * 30), 4, "Breakout") is None
+
+
+def test_session_signal_ignores_later_prices():
+    rng = np.random.default_rng(1)
+    index = pd.date_range("2026-01-05", periods=96 * 4, freq="15min", tz="UTC")
+    close = pd.Series(4000 + rng.normal(0, 3, len(index)).cumsum(), index)
+    bars = pd.DataFrame({"Open": close.shift().bfill(), "Close": close})
+    bars["High"], bars["Low"] = bars.max(axis=1) + 1, bars.min(axis=1) - 1
+    days = pd.DatetimeIndex(["2026-01-07"])
+    changed = bars.copy()
+    changed.loc["2026-01-07 14:15":] *= 1.05  # 09:15 in New York, after the entry
+    before, after = (sessions.all_trades(b, "New York", "Crossover", days) for b in (bars, changed))
+    assert (before[["Side", "Entry", "Stop distance"]] == after[["Side", "Entry", "Stop distance"]]).all(axis=None)
+
+
+def test_small_account_sizing():
+    trades = pd.DataFrame({"Entry": 4000.0, "Stop distance": [4.0, 15.0, 30.0], "Profit per ounce": [10.0, -15.0, 50.0]})
+    result = sessions.account(trades)
+    assert result["Ounces"].tolist() == [2, 1, 0]  # 1% risk, smallest lot, too risky so skipped
+    assert result["Balance"].tolist() == [1020, 1005, 1005]
