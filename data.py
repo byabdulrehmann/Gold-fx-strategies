@@ -41,11 +41,11 @@ def fred(series):
     return df.iloc[:, 0].rename(series).dropna()
 
 
-def yahoo_gold():
+def yahoo_gold(end=END):
     # Yahoo rejects the default requests user agent
     r = _get(
         "https://query1.finance.yahoo.com/v8/finance/chart/GC=F",
-        params={"period1": 946684800, "period2": int(pd.Timestamp(END).timestamp()) + 86400, "interval": "1d"},
+        params={"period1": 946684800, "period2": int(pd.Timestamp(end).timestamp()) + 86400, "interval": "1d"},
         headers={"User-Agent": "Mozilla/5.0"},
     ).json()["chart"]["result"][0]
     idx = pd.to_datetime(r["timestamp"], unit="s", utc=True).tz_convert("America/New_York").tz_localize(None).normalize()

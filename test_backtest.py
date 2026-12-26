@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 import backtest as bt
+import crossover
 from data import excess_returns
 
 
@@ -68,6 +69,22 @@ def test_crossover_flips_after_the_trend_turns():
     assert signal.iloc[:199].isna().all()
     assert (signal.iloc[199:401] == 1).all() and (signal.iloc[600:] == -1).all()
     assert (signal.dropna().diff().dropna() != 0).sum() == 1
+
+
+def test_long_or_cash_trades_the_day_after_the_cross():
+    days = pd.bdate_range("2010-01-01", periods=300)
+    price = pd.Series(np.r_[np.linspace(200, 100, 150), np.linspace(101, 300, 150)], index=days)
+    table = crossover.backtest(price, fast=5, slow=20)
+    above = table["Fast"] > table["Slow"]
+    cross = above.idxmax()
+    after = days[days.get_loc(cross) + 1]
+    assert table.loc[cross, "Position"] == 0 and table.loc[after, "Position"] == 1
+    assert table.loc[after, "Crossover"] == pytest.approx(price.pct_change()[after] - crossover.COST)
+    # Changing prices from the cross onwards cannot change anything before it.
+    changed = price.copy()
+    changed[cross:] *= 3
+    before = table.index < cross
+    pd.testing.assert_frame_equal(table[before], crossover.backtest(changed, 5, 20)[before])
 
 
 def test_carry_buys_high_rates_and_sells_low_rates():
