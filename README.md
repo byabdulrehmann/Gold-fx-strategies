@@ -1,6 +1,46 @@
-# EWMA crossover backtest on gold and FX
+# EWMA crossover backtest on gold
 
-**The famous 50/200-day crossover was the best of 15 pairs on gold before 2015, then ranked 13th of 15 afterwards.** This project tests the crossover with realistic costs and a held-out period from 2015 to 2026, then compares it with two other well-known strategies, trend and carry. None of them showed reliable evidence of an edge.
+**Can a simple moving-average rule beat just holding gold? From January 2021 to December 2026, no.** The crossover turned $1 into $1.43, while buy and hold turned it into $1.92.
+
+![Crossover against buy and hold](results/crossover_growth.png)
+
+| January 2021 to 24 December 2026 | Crossover | Buy and hold |
+|---|---|---|
+| Total return | 43% | 92% |
+| Return a year | 6.2% | 11.6% |
+| Volatility | 16.9% | 19.0% |
+| Sharpe (95% interval) | 0.44 (-0.29 to 1.17) | 0.67 (-0.05 to 1.39) |
+| Max drawdown | -34% | -34% |
+| Time holding gold | 77% | 100% |
+
+## The rule
+
+An exponentially weighted moving average (EWMA) is an average price that gives recent days more weight.
+
+1. **Buy** when the 50-day EWMA crosses above the 200-day EWMA.
+2. **Sell** and hold cash when it drops back under.
+3. **Shift every signal by one day**, so each day's position uses only the previous close.
+4. **Pay** 2 basis points on every buy and sell. Cash earns nothing.
+
+![Buy and sell signals](results/crossover_signals.png)
+
+## Why it lost
+
+- **Sideways markets hurt it.** In 2021 and 2022 gold went nowhere, and the rule kept buying after rises and selling after falls. All four of its holding periods from those years lost money.
+- **One trade made all the profit.** Of seven holding periods, the one from October 2023 to July 2026 returned 106%. The other six together lost money.
+- **It did not reduce the worst loss.** It was still holding gold through most of the 2026 fall, so its drawdown matched buy and hold.
+
+Results move with small timing changes. Shifting signals by two days instead of one gives 52%, and paying interest on idle cash gives 48%. Both still trail buy and hold.
+
+50/200 was the worst of 15 pairs in this period, and five pairs beat buy and hold. That is only known in hindsight, which leads to the next question.
+
+# Stress test: does it hold up over 23 years?
+
+Seven trades are too few to judge a rule. The rest of this project tests the crossover from 2003 to 2026, holds back 2015 onwards, and compares it with two other well-known strategies, trend and carry.
+
+**On gold, 50/200 was the best of 15 pairs before 2015, then ranked 13th of 15 afterwards.** No strategy showed reliable evidence of an edge in the held-out years.
+
+This version is stricter than the one above. It also bets against falling markets, sizes positions by risk, waits an extra day to trade and pays overnight interest.
 
 | Held-out, after costs | Markets | Return a year | Volatility | Sharpe (95% interval) | Max drawdown |
 |---|---|---|---|---|---|
@@ -12,9 +52,7 @@
 
 Returns are arithmetic averages in excess of cash. Every interval includes zero, so this does not prove that the strategies must lose.
 
-## EWMA crossover
-
-An exponentially weighted moving average (EWMA) is an average price that gives recent days more weight. When the fast average is above the slow one, the market is rising.
+## EWMA crossover, long and short
 
 ![The crossover on gold](results/ewma_signal.png)
 
@@ -118,6 +156,7 @@ The rules were committed to this repository before the first run.
 ## Limitations
 
 - The held-out period was not used for tuning, but it is not perfectly clean. All three strategies were already well known, and so were the weak years for trend and carry after 2008. Carry and the crossover were also tested after the trend result had been seen.
+- The 2021 to 2026 backtest uses gold futures prices as a stand-in for owning gold, and leaves out storage or fund fees. Data runs to 24 December 2026.
 - Trading costs are assumptions, not quotes from a broker.
 - FX prices are Federal Reserve noon rates, which cannot be traded exactly.
 - Gold uses unadjusted front-month futures. Subtracting the dollar interest rate approximates the cost of rolling contracts.
@@ -133,10 +172,11 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 pytest
+python crossover.py
 python ewma.py
 python study.py
 ```
 
-`data.py` loads data, `backtest.py` holds the rules, `ewma.py` runs the crossover study and `study.py` runs trend and carry.
+`data.py` loads data, `backtest.py` holds the rules, `crossover.py` runs the 2021 to 2026 backtest, `ewma.py` runs the 23-year crossover test and `study.py` runs trend and carry.
 
 Data: [FRED](https://fred.stlouisfed.org) (Federal Reserve H.10, OECD) and Yahoo Finance. The trend method follows Moskowitz, Ooi and Pedersen, "Time Series Momentum" (2012). The rank-based carry signal follows Koijen, Moskowitz, Pedersen and Vrugt, "Carry" (2018). For research only, not investment advice.
