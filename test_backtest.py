@@ -13,15 +13,16 @@ def returns():
     return pd.DataFrame(rng.normal(0, 0.006, (900, 2)), index=days, columns=["XAU", "EUR"])
 
 
-def positions(returns):
-    return bt.run(returns, bt.target_weights(returns, bt.trend_signal(returns)))
+def positions(returns, signal=bt.trend_signal):
+    return bt.run(returns, bt.target_weights(returns, signal(returns)))
 
 
-def test_future_prices_cannot_change_past_results(returns):
+@pytest.mark.parametrize("signal", [bt.trend_signal, bt.crossover_signal])
+def test_future_prices_cannot_change_past_results(returns, signal):
     changed = returns.copy()
     changed.iloc[600:] = 0.05
-    net, held = positions(returns)
-    net2, held2 = positions(changed)
+    net, held = positions(returns, signal)
+    net2, held2 = positions(changed, signal)
     assert held.iloc[599].abs().sum() > 0
     pd.testing.assert_frame_equal(net.iloc[:600], net2.iloc[:600])
     # A move on day 600 may first affect the position that earns day 602's return.
@@ -58,6 +59,15 @@ def test_interest_gap_uses_calendar_days_and_yesterdays_rate():
     spot = pd.DataFrame({"AUD": [1.0, 1.0]}, index=days)
     rates = pd.DataFrame({"AUD": [0.05, 0.99], "USD": [0.01, 0.99]}, index=days)
     assert excess_returns(spot, rates)["AUD"].iloc[0] == pytest.approx(0.04 * 3 / 365)
+
+
+def test_crossover_flips_after_the_trend_turns():
+    days = pd.bdate_range("2010-01-01", periods=800)
+    returns = pd.DataFrame({"XAU": np.where(np.arange(800) < 400, 0.002, -0.002)}, index=days)
+    signal = bt.crossover_signal(returns)["XAU"]
+    assert signal.iloc[:199].isna().all()
+    assert (signal.iloc[199:401] == 1).all() and (signal.iloc[600:] == -1).all()
+    assert (signal.dropna().diff().dropna() != 0).sum() == 1
 
 
 def test_carry_buys_high_rates_and_sells_low_rates():

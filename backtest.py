@@ -1,8 +1,9 @@
-"""Trend and carry rules, and the backtest. Every parameter was fixed before the first performance run."""
+"""Trend, carry and EWMA crossover rules, and the backtest. Every parameter was fixed before the first performance run."""
 import numpy as np
 import pandas as pd
 
 LOOKBACKS = (21, 63, 252)  # 1, 3 and 12 months, equally weighted
+CROSSOVER = (50, 200)  # fast and slow EWMA spans in days
 VOL_TARGET = 0.40  # annual volatility per position, before dividing by the number of assets
 VOL_COM = 60  # centre of mass, in days, of the volatility estimate
 LAG = 2  # signal at close t, trade at close t+1, first return earned on t+2
@@ -16,6 +17,18 @@ FINANCING = 0.005  # assumed broker markup per year on the size of every open po
 def trend_signal(returns, lookbacks=LOOKBACKS):
     """Average direction of past excess returns, from -1 (all down) to +1 (all up)."""
     return sum(np.sign(returns.rolling(n).sum()) for n in lookbacks) / len(lookbacks)
+
+
+def crossover_averages(returns, fast, slow):
+    """Fast and slow EWMA of an index built from excess returns, so interest is included."""
+    index = (1 + returns).cumprod()
+    return index.ewm(span=fast, min_periods=slow).mean(), index.ewm(span=slow, min_periods=slow).mean()
+
+
+def crossover_signal(returns, fast=CROSSOVER[0], slow=CROSSOVER[1]):
+    """+1 while the fast average is above the slow one, -1 while it is below."""
+    fast_line, slow_line = crossover_averages(returns, fast, slow)
+    return np.sign(fast_line - slow_line)
 
 
 def carry_signal(rates):
