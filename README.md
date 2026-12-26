@@ -48,6 +48,8 @@ Results move with small timing changes. Shifting signals by two days instead of 
 | New York, always buy | $304 | 40% | -70% | 12 | 46% |
 | Buy gold and wait | $1,924 | | -34% | | |
 
+Flat lines in the chart are accounts that had shrunk too far to open even the smallest trade.
+
 The New York breakout result is partly luck. $1,000 was often too small for a trade, so the account skipped a quarter of them. Taking every trade at the same 1% risk would have left $662.
 
 ## Session rules
@@ -243,4 +245,4 @@ python study.py
 
 `data.py` loads data, `backtest.py` holds the rules, `crossover.py` runs the 2021 to 2026 backtest, `sessions.py` runs the day trading test, `ewma.py` runs the 23-year crossover test and `study.py` runs trend and carry.
 
-Data: [FRED](https://fred.stlouisfed.org) (Federal Reserve H.10, OECD) Yahoo Finance and [Dukascopy](https://www.dukascopy.com) (15-minute spot gold). The trend method follows Moskowitz, Ooi and Pedersen, "Time Series Momentum" (2012). The rank-based carry signal follows Koijen, Moskowitz, Pedersen and Vrugt, "Carry" (2018). For research only, not investment advice.
+Data: [FRED](https://fred.stlouisfed.org) (Federal Reserve H.10, OECD), Yahoo Finance and [Dukascopy](https://www.dukascopy.com) (15-minute spot gold). The trend method follows Moskowitz, Ooi and Pedersen, "Time Series Momentum" (2012). The rank-based carry signal follows Koijen, Moskowitz, Pedersen and Vrugt, "Carry" (2018). For research only, not investment advice.
