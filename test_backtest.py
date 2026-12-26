@@ -132,7 +132,7 @@ def test_session_signal_ignores_later_prices():
     days = pd.DatetimeIndex(["2026-01-07"])
     changed = bars.copy()
     changed.loc["2026-01-07 14:15":] *= 1.05  # 09:15 in New York, after the entry
-    before, after = (sessions.all_trades(b, "New York", "Crossover", days) for b in (bars, changed))
+    before, after = (sessions.all_trades(list(sessions.session_days(b, "New York", days)), "Crossover") for b in (bars, changed))
     assert (before[["Side", "Entry", "Stop distance"]] == after[["Side", "Entry", "Stop distance"]]).all(axis=None)
 
 

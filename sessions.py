@@ -17,7 +17,7 @@ import pandas as pd
 
 import backtest as bt
 from crossover import GOLD, PLUM, RED, paint
-from data import cached, cached_bars, futures_1h, paxg_15m, yahoo_gold
+from data import cached, cached_bars, futures_1h, spot_15m, yahoo_gold
 from study import GRID, MUTED, OUT
 
 START_BALANCE = 1000.0
@@ -67,9 +67,10 @@ def day_trade(t, per_hour, rule):
     return side, entry, stop, c[-1]
 
 
-def all_trades(bars, session, rule, open_days, cost=COST):
+def all_trades(days, rule, cost=COST):
+    """One row per trade. `days` is the list that session_days yields."""
     rows = []
-    for day, t, per_hour in session_days(bars, session, open_days):
+    for day, t, per_hour in days:
         trade = day_trade(t, per_hour, rule)
         if trade:
             side, entry, stop, exit_ = trade
@@ -110,14 +111,15 @@ def summary(trades):
     }
 
 
-def preparation(bars, open_days, year="2026"):
+def preparation(split, year=2026):
     """What a session looked like in the latest year, in dollars per ounce."""
     rows = {}
-    for session in SESSIONS:
-        days = [(t["High"][:k].max() - t["Low"][:k].min(), t["High"].max() - t["Low"].min(), t["Close"].iloc[-1])
-                for d, t, k in session_days(bars[year], session, open_days)]
-        first, whole, close = np.median(days, axis=0)
-        rows[session] = {"First-hour range": first, "Whole-session range": whole, "Cost of a 0.01 lot trade": 2 * COST * close,
+    for session, sessions in split.items():
+        days = [(t["High"][:k].max() - t["Low"][:k].min(), t["High"].max() - t["Low"].min(), t["Close"].iloc[-1], t["Spread"].median())
+                for d, t, k in sessions if d.year == year]
+        first, whole, close, spread = np.median(days, axis=0)
+        rows[session] = {"First-hour range": first, "Whole-session range": whole, "Measured spread": spread,
+                         "Cost of a 0.01 lot trade": 2 * COST * close,
                          "Balance needed": first / RISK}
     return pd.DataFrame(rows).T
 
@@ -147,22 +149,23 @@ def plot(accounts, table):
 
 def print_report(table, prep, hold):
     def heading(text):
-        print("\n" + paint(text, "gold") + "\n" + paint("-" * 66, "dim"))
+        print("\n" + paint(text, "gold") + "\n" + paint("-" * 76, "dim"))
 
     print("\n" + paint("DAY TRADING GOLD WITH $1,000", "bold"))
     print(paint("January 2021 to 24 December 2026, one trade a day in each session", "dim"))
     heading("1. What $1,000 became, after costs")
-    print(paint(f"{'':22}{'Balance':>9}{'Wins':>7}{'Worst fall':>12}{'Trades taken':>14}", "dim"))
+    print(paint(f"{'':22}{'Balance':>9}{'Wins':>7}{'Worst fall':>12}{'Trades taken':>14}{'Losing run':>12}", "dim"))
     for (session, rule), r in table.iterrows():
         money = f"${r['$1,000 became']:,.0f}"
         print(f"{session:10}{rule:12}{paint(f'{money:>9}', 'good' if r['$1,000 became'] > START_BALANCE else 'bad')}"
-              f"{r['Win rate']:>7.0%}{r['Worst fall']:>12.0%}{r['Taken']:>14.0%}")
+              f"{r['Win rate']:>7.0%}{r['Worst fall']:>12.0%}{r['Taken']:>14.0%}{r['Longest losing run']:>12.0f}")
     print(f"{'Buy gold and wait':22}{paint(f'${hold:,.0f}'.rjust(9), 'good')}")
     heading("2. Going into 2027: a normal session in 2026")
     print(paint(f"{'':34}{'Asian':>12}{'New York':>12}", "dim"))
     for column, label in (("First-hour range", "First-hour range, per ounce"),
                           ("Whole-session range", "Whole-session range, per ounce"),
-                          ("Cost of a 0.01 lot trade", "Cost of one 0.01 lot trade"),
+                          ("Measured spread", "Measured spread, per ounce"),
+                          ("Cost of a 0.01 lot trade", "Cost charged per 0.01 lot trade"),
                           ("Balance needed", "Balance to risk 1% on 0.01 lot")):
         digits = 0 if column == "Balance needed" else 2
         print(f"{label:34}" + "".join(f"{f'${prep.loc[s, column]:,.{digits}f}':>12}" for s in SESSIONS))
@@ -172,21 +175,24 @@ def main():
     os.system("")  # turns on colours in older Windows terminals
     sys.stdout.reconfigure(encoding="utf-8")
     daily = cached("XAU_2026", lambda: yahoo_gold("2026-12-31"))
-    bars = cached_bars("PAXG_15m", paxg_15m)
-    days = daily[FROM:].index  # skips weekends and exchange holidays, when only the token trades
-    trades = {(s, r): all_trades(bars, s, r, days) for s in SESSIONS for r in RULES}
+    bars = cached_bars("XAU_15m", spot_15m)
+    days = daily[FROM:].index  # skips exchange holidays
+    split = {s: list(session_days(bars, s, days)) for s in SESSIONS}
+    trades = {(s, r): all_trades(split[s], r) for s in SESSIONS for r in RULES}
     table = pd.DataFrame({k: summary(t) for k, t in trades.items()}).T
     years = pd.DataFrame({k: t["Return"].groupby(t.index.year).sum() * 100 for k, t in trades.items()}).T
-    costs = pd.DataFrame({k: {f"{c * 1e4:g} bps": all_trades(bars, *k, days, c)["Return"].mean() * 100
-                              for c in (0, COST / 2, COST, COST * 2)} for k in trades}).T
-    prep = preparation(bars, days)
+    costs = pd.DataFrame({(s, r): {f"{c * 1e4:g} bps": all_trades(split[s], r, c)["Return"].mean() * 100
+                                  for c in (0, COST / 2, COST, COST * 2)} for s, r in trades}).T
+    prep = preparation(split)
 
-    # The same rules on hourly bars of the token and of real gold futures, over the days both have
+    # The same rules on hourly bars of spot gold and of gold futures, over the days both have
     futures = cached_bars("GC_1h", futures_1h)
     hourly = bars.resample("1h").agg({"Open": "first", "High": "max", "Low": "min", "Close": "last"}).dropna()
     both = futures.index.intersection(hourly.index)
-    check = pd.DataFrame({k: {name: all_trades(b.loc[both], *k, days)["Return"].mean() * 100
-                              for name, b in (("Token", hourly), ("Futures", futures))} for k in trades}).T
+    sources = {(name, s): list(session_days(b.loc[both], s, days))
+               for name, b in (("Spot", hourly), ("Futures", futures)) for s in SESSIONS}
+    check = pd.DataFrame({(s, r): {name: all_trades(sources[name, s], r)["Return"].mean() * 100
+                                   for name in ("Spot", "Futures")} for s, r in trades}).T
 
     OUT.mkdir(exist_ok=True)
     for name, t in {"result": table, "years": years, "costs": costs, "2027": prep, "futures_check": check}.items():

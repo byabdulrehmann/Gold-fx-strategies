@@ -3,6 +3,8 @@
 FX spot: Federal Reserve H.10 noon rates (FRED). Rates: OECD 3-month interbank (FRED).
 Gold: COMEX front-month futures (Yahoo Finance).
 """
+import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 from pathlib import Path
@@ -70,20 +72,37 @@ def cached_bars(name, fetch):
     return pd.read_csv(path, index_col=0, parse_dates=True)
 
 
-def paxg_15m(start="2020-12-01", end="2026-12-25"):
-    """15-minute bars of PAXG, a token backed by one ounce of gold (Binance public data)."""
-    starts = range(int(pd.Timestamp(start, tz="UTC").timestamp() * 1000),
-                   int(pd.Timestamp(end, tz="UTC").timestamp() * 1000), 1000 * 900_000)
+def spot_15m(start="2020-12-01", end="2026-12-25"):
+    """15-minute spot gold from Dukascopy: middle of the buy and sell prices, plus the spread."""
+    first, last = (int(pd.Timestamp(t, tz="UTC").timestamp() * 1000) for t in (start, end))
 
-    def page(t):
-        return _get("https://data-api.binance.vision/api/v3/klines", params={
-            "symbol": "PAXGUSDT", "interval": "15m", "startTime": t, "limit": 1000}).json()
+    def page(side, t):
+        for wait in (10, 30, 60, 120, 0):
+            r = requests.get("https://freeserv.dukascopy.com/2.0/index.php", timeout=60, params={
+                "path": "chart/json3", "splits": "true", "stocks": "true", "time_direction": "N", "jsonp": "_cb",
+                "last_update": t, "offer_side": side, "instrument": "XAU/USD", "interval": "15MIN", "limit": 5000,
+            }, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://freeserv.dukascopy.com/"})
+            if r.status_code != 429:  # 429 means slow down
+                break
+            time.sleep(wait)
+        r.raise_for_status()
+        return [row[:5] for row in json.loads(r.text[r.text.index("(") + 1:r.text.rindex(")")])]
 
-    with ThreadPoolExecutor(6) as pool:
-        rows = [r[:5] for rows in pool.map(page, starts) for r in rows]
-    df = pd.DataFrame(rows, columns=["Time", "Open", "High", "Low", "Close"]).astype(float)
-    df.index = pd.to_datetime(df.pop("Time"), unit="ms", utc=True)
-    df = df[~df.index.duplicated()].sort_index()
+    sides = {}
+    for side in ("B", "A"):
+        rows, t = [], first
+        while t < last:
+            new = [row for row in page(side, t) if not rows or row[0] > rows[-1][0]]
+            if not new:
+                break
+            rows += new
+            t = int(new[-1][0])
+            time.sleep(1)
+        df = pd.DataFrame(rows, columns=["Time", "Open", "High", "Low", "Close"]).astype(float)
+        df.index = pd.to_datetime(df.pop("Time"), unit="ms", utc=True)
+        sides[side] = df
+    bid, ask = sides["B"].align(sides["A"], join="inner")
+    df = ((bid + ask) / 2).assign(Spread=ask["Close"] - bid["Close"])
     return df[df.index < pd.Timestamp(end, tz="UTC")]
 
 
