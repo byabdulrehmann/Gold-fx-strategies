@@ -2,6 +2,10 @@
 
 **Can a simple moving-average rule beat just holding gold? From January 2021 to December 2026, no.** The crossover turned $1,000 into $1,431, while buy and hold turned it into $1,924.
 
+![Replay of the crossover trading gold from 2021 to 2026](results/replay.gif)
+
+The replay shows only what was known on each date: gold, both averages, every buy and sell, and both $1,000 accounts. The full picture:
+
 ![Crossover against buy and hold](results/crossover_report.png)
 
 Every chart here uses candlesticks. Green closed at or above its open, red closed below it, and the thin wicks show the highest and lowest point in between. Balance candles open where the previous one closed.
@@ -246,11 +250,12 @@ python -m venv .venv
 pip install -r requirements.txt
 pytest
 python crossover.py   # prints the result and opens the chart
+python replay.py      # redraws the animation, takes a couple of minutes
 python sessions.py    # day trading with $1,000; the first download takes a few minutes
 python ewma.py
 python study.py
 ```
 
-`data.py` loads data, `backtest.py` holds the rules, `candles.py` draws the candlesticks, `crossover.py` runs the 2021 to 2026 backtest, `sessions.py` runs the day trading test, `ewma.py` runs the 23-year crossover test and `study.py` runs trend and carry.
+`data.py` loads data, `backtest.py` holds the rules, `candles.py` draws the candlesticks, `crossover.py` runs the 2021 to 2026 backtest, `replay.py` animates it, `sessions.py` runs the day trading test, `ewma.py` runs the 23-year crossover test and `study.py` runs trend and carry.
 
 Data: [FRED](https://fred.stlouisfed.org) (Federal Reserve H.10, OECD), Yahoo Finance and [Dukascopy](https://www.dukascopy.com) (15-minute spot gold). The trend method follows Moskowitz, Ooi and Pedersen, "Time Series Momentum" (2012). The rank-based carry signal follows Koijen, Moskowitz, Pedersen and Vrugt, "Carry" (2018). For research only, not investment advice.
