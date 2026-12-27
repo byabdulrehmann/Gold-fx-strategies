@@ -1,8 +1,10 @@
 # EWMA crossover backtest on gold
 
-**Can a simple moving-average rule beat just holding gold? From January 2021 to December 2026, no.** The crossover turned $1 into $1.43, while buy and hold turned it into $1.92.
+**Can a simple moving-average rule beat just holding gold? From January 2021 to December 2026, no.** The crossover turned $1,000 into $1,431, while buy and hold turned it into $1,924.
 
 ![Crossover against buy and hold](results/crossover_report.png)
+
+Every chart here uses candlesticks. Green closed at or above its open, red closed below it, and the thin wicks show the highest and lowest point in between. Balance candles open where the previous one closed.
 
 | January 2021 to 24 December 2026 | Crossover | Buy and hold |
 |---|---|---|
@@ -62,6 +64,12 @@ Committed before the first run. Each session is tested with its own $1,000.
 - **Always buy:** the same as the crossover but always long, as a benchmark.
 - **Size:** risk 1% of the balance, in steps of 0.01 lot (one ounce). If that is too small for one ounce, take one ounce only if it risks 2% or less, otherwise skip. Leverage is capped at 20.
 - **Costs:** 2 basis points on entry and on exit, for spread and slippage.
+
+### What a trade looks like
+
+![The latest breakout trade in each session](results/sessions_trades.png)
+
+These are the latest breakout trades in the data, not picked for how they turned out.
 
 ## Why the sessions differ
 
@@ -151,7 +159,7 @@ No. Pairs that did well before 2015 tended to do worse afterwards: the rank corr
 
 A standard trend-following strategy had a Sharpe ratio of 0.35 from 2003 to 2014. In the held-out years it was -0.30 after costs, and still negative with no costs at all.
 
-![Growth of $1](results/growth.png)
+![Growth of $1,000](results/growth.png)
 
 | After costs | Return a year | Volatility | Sharpe (95% interval) | Max drawdown |
 |---|---|---|---|---|
@@ -243,6 +251,6 @@ python ewma.py
 python study.py
 ```
 
-`data.py` loads data, `backtest.py` holds the rules, `crossover.py` runs the 2021 to 2026 backtest, `sessions.py` runs the day trading test, `ewma.py` runs the 23-year crossover test and `study.py` runs trend and carry.
+`data.py` loads data, `backtest.py` holds the rules, `candles.py` draws the candlesticks, `crossover.py` runs the 2021 to 2026 backtest, `sessions.py` runs the day trading test, `ewma.py` runs the 23-year crossover test and `study.py` runs trend and carry.
 
 Data: [FRED](https://fred.stlouisfed.org) (Federal Reserve H.10, OECD), Yahoo Finance and [Dukascopy](https://www.dukascopy.com) (15-minute spot gold). The trend method follows Moskowitz, Ooi and Pedersen, "Time Series Momentum" (2012). The rank-based carry signal follows Koijen, Moskowitz, Pedersen and Vrugt, "Carry" (2018). For research only, not investment advice.
