@@ -7,7 +7,6 @@ Rules, fixed before the first run. One trade a day per session, always closed by
              The stop is one first-hour range away.
   Always buy the same as Crossover but always long. A rule has to beat this to be worth anything.
 """
-import os
 import sys
 import webbrowser
 
@@ -18,9 +17,9 @@ from matplotlib.dates import DateFormatter
 
 import backtest as bt
 import candles
-from crossover import PLUM, START_BALANCE, paint
+from crossover import START_BALANCE
 from data import cached, cached_bars, futures_1h, spot_15m, yahoo_gold
-from study import MUTED, OUT, panel
+from study import GREY, LINE, OUT, SHADE
 
 RISK = 0.01  # aim to lose 1% of the balance when the stop is hit
 MAX_RISK = 0.02  # take the smallest lot only if it risks no more than this
@@ -127,13 +126,12 @@ def preparation(split, year=2026):
 
 def plot(accounts, table):
     fig, axes = plt.subplots(2, 3, figsize=(14, 8), sharex=True, sharey=True, layout="constrained")
-    fig.suptitle("What $1,000 became day trading gold, after costs. One candle a month", x=0.01, ha="left",
-                 fontsize=17, fontweight="bold", color=PLUM)
+    fig.suptitle("Day trading gold from $1,000, after costs, monthly", x=0.01, ha="left")
     for ax, (session, rule) in zip(axes.flat, accounts):
-        panel(ax, f"{session}, {rule.lower()}: ${table.loc[(session, rule), '$1,000 became']:,.0f}")
-        ax.axhline(START_BALANCE, color=MUTED, lw=1, ls=":")
+        ax.set_title(f"{session}, {rule.lower()}, ${table.loc[(session, rule), '$1,000 became']:,.0f}")
+        ax.axhline(START_BALANCE, color=GREY, lw=0.6)
         candles.draw(ax, candles.from_line(accounts[session, rule]["Balance"], "ME", START_BALANCE))
-        ax.yaxis.set_major_formatter("${x:,.0f}")
+        ax.yaxis.set_major_formatter("{x:,.0f}")
     path = OUT / "sessions.png"
     fig.savefig(path, dpi=170)
     plt.close(fig)
@@ -143,8 +141,7 @@ def plot(accounts, table):
 def plot_trades(split):
     """The latest breakout trade in each session, so the examples are not picked for looks."""
     fig, axes = plt.subplots(2, 1, figsize=(12, 9), layout="constrained")
-    fig.suptitle("The latest breakout trade in each session. One candle is 15 minutes", x=0.01, ha="left",
-                 fontsize=17, fontweight="bold", color=PLUM)
+    fig.suptitle("Latest breakout trade in each session, 15-minute candles", x=0.01, ha="left")
     for ax, (session, days) in zip(axes, split.items()):
         day, t, per_hour, trade = next((d, t, k, trade) for d, t, k in reversed(days)
                                        if (trade := day_trade(t, k, "Breakout")))
@@ -152,17 +149,17 @@ def plot_trades(split):
         x = t.index.tz_localize(None)
         bar = x[1] - x[0]
         profit = side * (exit_ - entry) - COST * (entry + exit_)
-        panel(ax, f"{session}, {day:%d %B %Y}: {'bought' if side == 1 else 'sold short'} at ${entry:,.2f}, closed at "
-                  f"${exit_:,.2f}, {'made' if profit > 0 else 'lost'} ${abs(profit):,.2f} an ounce after costs")
-        ax.axvspan(x[0] - bar / 2, x[per_hour] - bar / 2, color="#fdf6dc", lw=0, label="First hour")
+        ax.set_title(f"{session}, {day:%d %b %Y}, {'long' if side == 1 else 'short'} {entry:,.2f}, exit {exit_:,.2f}, "
+                     f"result {profit:+,.2f} an ounce after costs")
+        ax.axvspan(x[0] - bar / 2, x[per_hour] - bar / 2, color=SHADE, lw=0, label="First hour")
         candles.draw(ax, t, x)
-        ax.hlines(stop, x[first], x[last], color=candles.DOWN, ls="--", lw=1.5, label="Stop")
-        ax.plot([x[first] - bar / 2, x[last] + bar / 2], [entry, exit_], color=PLUM, lw=1.5, marker="o", ms=7, zorder=5,
+        ax.hlines(stop, x[first], x[last], color=LINE, ls="--", lw=1.1, label="Stop")
+        ax.plot([x[first] - bar / 2, x[last] + bar / 2], [entry, exit_], color=LINE, lw=1.1, marker="o", ms=4, zorder=5,
                 label="Entry to exit")
-        ax.legend(loc="center left", bbox_to_anchor=(1, 0.5), frameon=False, labelcolor=PLUM)
+        ax.legend(loc="center left", bbox_to_anchor=(1, 0.5))
         ax.xaxis.set_major_formatter(DateFormatter("%H:%M"))
-        ax.yaxis.set_major_formatter("${x:,.0f}")
-        ax.set_xlabel(f"Time in {'Tokyo' if session == 'Asian' else session}", color=MUTED)
+        ax.yaxis.set_major_formatter("{x:,.0f}")
+        ax.set_xlabel(f"Time in {'Tokyo' if session == 'Asian' else session}")
     path = OUT / "sessions_trades.png"
     fig.savefig(path, dpi=170)
     plt.close(fig)
@@ -170,32 +167,22 @@ def plot_trades(split):
 
 
 def print_report(table, prep, hold):
-    def heading(text):
-        print("\n" + paint(text, "gold") + "\n" + paint("-" * 76, "dim"))
-
-    print("\n" + paint("DAY TRADING GOLD WITH $1,000", "bold"))
-    print(paint("January 2021 to 24 December 2026, one trade a day in each session", "dim"))
-    heading("1. What $1,000 became, after costs")
-    print(paint(f"{'':22}{'Balance':>9}{'Wins':>7}{'Worst fall':>12}{'Trades taken':>14}{'Losing run':>12}", "dim"))
+    print("Day trading gold with $1,000, January 2021 to 24 December 2026, after costs")
+    print(f"\n{'':22}{'Balance':>9}{'Wins':>7}{'Drawdown':>11}{'Taken':>8}{'Losing run':>12}")
     for (session, rule), r in table.iterrows():
-        money = f"${r['$1,000 became']:,.0f}"
-        print(f"{session:10}{rule:12}{paint(f'{money:>9}', 'good' if r['$1,000 became'] > START_BALANCE else 'bad')}"
-              f"{r['Win rate']:>7.0%}{r['Worst fall']:>12.0%}{r['Taken']:>14.0%}{r['Longest losing run']:>12.0f}")
-    print(f"{'Buy gold and wait':22}{paint(f'${hold:,.0f}'.rjust(9), 'good')}")
-    heading("2. Going into 2027: a normal session in 2026")
-    print(paint(f"{'':34}{'Asian':>12}{'New York':>12}", "dim"))
-    for column, label in (("First-hour range", "First-hour range, per ounce"),
-                          ("Whole-session range", "Whole-session range, per ounce"),
-                          ("Measured spread", "Measured spread, per ounce"),
+        print(f"{session:10}{rule:12}{r['$1,000 became']:>9,.0f}{r['Win rate']:>7.0%}{r['Worst fall']:>11.0%}"
+              f"{r['Taken']:>8.0%}{r['Longest losing run']:>12.0f}")
+    print(f"{'Buy gold and wait':22}{hold:>9,.0f}")
+    print(f"\nMedian session in 2026, dollars an ounce\n{'':34}{'Asian':>12}{'New York':>12}")
+    for column, label in (("First-hour range", "First-hour range"), ("Whole-session range", "Whole-session range"),
+                          ("Measured spread", "Measured spread"),
                           ("Cost of a 0.01 lot trade", "Cost charged per 0.01 lot trade"),
                           ("Balance needed", "Balance to risk 1% on 0.01 lot")):
         digits = 0 if column == "Balance needed" else 2
-        print(f"{label:34}" + "".join(f"{f'${prep.loc[s, column]:,.{digits}f}':>12}" for s in SESSIONS))
+        print(f"{label:34}" + "".join(f"{prep.loc[s, column]:>12,.{digits}f}" for s in SESSIONS))
 
 
 def main():
-    os.system("")  # turns on colours in older Windows terminals
-    sys.stdout.reconfigure(encoding="utf-8")
     daily = cached("XAU_2026", lambda: yahoo_gold("2026-12-31"))
     bars = cached_bars("XAU_15m", spot_15m)
     days = daily[FROM:].index  # skips exchange holidays
@@ -221,7 +208,7 @@ def main():
         t.astype(float).round(4).to_csv(OUT / f"sessions_{name}.csv")
     print_report(table, prep, START_BALANCE * daily[FROM:].iloc[-1] / daily[:FROM].iloc[-1])
     for chart in (plot({k: account(t) for k, t in trades.items()}, table), plot_trades(split)):
-        print(paint(f"\nChart: {chart}", "dim"))
+        print(f"Chart: {chart}")
         if sys.stdout.isatty():
             webbrowser.open(chart.as_uri())
 

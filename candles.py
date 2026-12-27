@@ -1,8 +1,10 @@
-"""Candlestick drawing shared by every chart. A candle is green when it closes at or above its open."""
+"""Candlestick drawing shared by every chart. A hollow candle closed at or above its open, a filled one below."""
 import numpy as np
 import pandas as pd
+from matplotlib.collections import PolyCollection
+from matplotlib.dates import date2num
 
-UP, DOWN = "#0a9e80", "#c22a17"
+INK = "#1a1a1a"
 
 
 def from_line(line, freq, start):
@@ -19,11 +21,15 @@ def from_bars(bars, freq):
     return bars.resample(freq).agg({"Open": "first", "High": "max", "Low": "min", "Close": "last"}).dropna()
 
 
-def draw(ax, candles, x=None):
+def draw(ax, candles, x=None, width=0.7):
     x = candles.index if x is None else x
-    ax.use_sticky_edges = False  # keeps a margin around the first and lowest candles
-    color = np.where(candles["Close"] >= candles["Open"], UP, DOWN)
-    width = 0.7 * (x[1:] - x[:-1]).min()
-    ax.vlines(x, candles["Low"], candles["High"], color=color, lw=0.9, zorder=2)
-    # The edge keeps a candle visible when it opens and closes at the same value
-    ax.bar(x, candles["Close"] - candles["Open"], width, candles["Open"], color=color, edgecolor=color, lw=0.7, zorder=3)
+    if isinstance(x, pd.DatetimeIndex):
+        x = date2num(x)
+        ax.xaxis_date()
+    ax.vlines(x, candles["Low"], candles["High"], color=INK, lw=0.7, zorder=2)
+    half = width / 2 * np.diff(x).min()
+    bodies = [[(i - half, o), (i - half, c), (i + half, c), (i + half, o)]
+              for i, o, c in zip(x, candles["Open"], candles["Close"])]
+    fill = np.where(candles["Close"] >= candles["Open"], "white", INK)
+    ax.add_collection(PolyCollection(bodies, facecolors=fill, edgecolors=INK, lw=0.7, zorder=3))
+    ax.autoscale_view()

@@ -4,24 +4,23 @@ import pandas as pd
 
 import backtest as bt
 import candles
-from crossover import GOLD, PLUM
 from data import excess_returns, load
-from study import HOLDOUT, MUTED, OUT, alpha, new_chart, plot_growth, plot_shift
+from study import HOLDOUT, LINE, OUT, SHADE, alpha, new_chart, plot_growth, plot_shift
 
 FAST, SLOW = (5, 10, 20, 50), (50, 100, 150, 200)
 PERIODS = {"Full": slice(None), "Design": slice(None, "2014-12-31"), "Held-out": slice(HOLDOUT, None)}
 
 
 def plot_signal(returns):
-    fig, ax = new_chart("The rule: hold gold while the fast average is above the slow one",
-                        "Gold excess-return index, one candle a week since 2019. Shaded: short gold.")
+    fig, ax = new_chart("Gold with 50-day and 200-day EWMA",
+                        "Excess-return index, monthly candles. Shaded: short.")
     fast, slow = (a["XAU"].loc["2019":] for a in bt.crossover_averages(returns, *bt.CROSSOVER))
     index = (1 + returns["XAU"]).cumprod()
-    candles.draw(ax, candles.from_line(index.loc["2019":], "W", index.loc[:"2018"].iloc[-1]))
-    ax.plot(fast, color=PLUM, lw=1.8, zorder=4, label="50-day EWMA")
-    ax.plot(slow, color=GOLD, lw=1.8, zorder=4, label="200-day EWMA")
-    ax.fill_between(fast.index, 0, 1, where=fast < slow, transform=ax.get_xaxis_transform(), color="#eeeeee", lw=0, zorder=0)
-    ax.legend(loc="upper left", frameon=False, labelcolor=MUTED)
+    candles.draw(ax, candles.from_line(index.loc["2019":], "ME", index.loc[:"2018"].iloc[-1]))
+    ax.plot(fast, color=LINE, lw=1.1, zorder=4, label="50-day EWMA")
+    ax.plot(slow, color=LINE, lw=1.1, ls="--", zorder=4, label="200-day EWMA")
+    ax.fill_between(fast.index, 0, 1, where=fast < slow, transform=ax.get_xaxis_transform(), color=SHADE, lw=0, zorder=0)
+    ax.legend(loc="upper left")
     fig.savefig(OUT / "ewma_signal.png", dpi=200)
     plt.close(fig)
 
@@ -82,9 +81,9 @@ def main():
     print(f"\nGold crossovers from {start:%Y-%m-%d}: {flips}")
     plot_signal(gold)
     plot_growth(books[["EWMA, gold", "Always long gold"]],
-                "The 50/200 crossover kept up with gold until 2014, then fell far behind", "", "ewma_growth.png")
+                "EWMA 50/200 and always long gold, 2003 to 2026", "", "ewma_growth.png")
     pairs = grids["gold"].set_axis([f"{f}/{s}" for f, s in grids["gold"].index])
-    plot_shift(pairs, "Gold: the best pair before 2015 was one of the worst afterwards", "ewma_grid.png")
+    plot_shift(pairs, "EWMA crossover Sharpe ratio on gold, by pair of averages", "ewma_grid.png")
 
 
 if __name__ == "__main__":

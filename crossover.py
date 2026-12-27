@@ -1,5 +1,4 @@
 """EWMA crossover against buy and hold on daily gold prices: python crossover.py."""
-import os
 import sys
 import webbrowser
 
@@ -9,9 +8,8 @@ import pandas as pd
 import backtest as bt
 import candles
 from data import cached, cached_bars, yahoo_bars, yahoo_gold
-from study import MUTED, OUT, panel
+from study import GREY, LINE, OUT, SHADE
 
-GOLD, PLUM = "#e0a800", "#2d0f33"
 START_BALANCE = 1000.0
 FROM, TO = "2021-01-01", "2026-12-31"
 COST = bt.COST_BPS["XAU"] / 1e4  # paid on every buy and every sell
@@ -63,91 +61,73 @@ def averages_example():
     return table
 
 
-def paint(text, color):
-    if not sys.stdout.isatty() or "NO_COLOR" in os.environ:
-        return text
-    return f"\033[{ {'gold': '38;5;220', 'good': '38;5;78', 'bad': '38;5;203', 'dim': '38;5;245', 'bold': '1'}[color] }m{text}\033[0m"
-
-
 def print_report(table, result, trades, rank, pairs):
-    def heading(text):
-        print("\n" + paint(text, "gold") + "\n" + paint("-" * 58, "dim"))
+    print(f"EWMA 50/200 crossover on gold, {table.index[0]:%d %b %Y} to {table.index[-1]:%d %b %Y}")
 
-    print("\n" + paint("EWMA CROSSOVER ON GOLD", "bold"))
-    print(paint(f"{table.index[0]:%d %b %Y} to {table.index[-1]:%d %b %Y}, {len(table):,} trading days", "dim"))
-
-    heading("1. How the averages work (small made-up example)")
-    print(paint(f"{'':8}{'Price':>8}{'Fast':>9}{'Slow':>9}   Signal", "dim"))
+    print("\nExample with made-up prices")
+    print(f"{'':8}{'Price':>8}{'Fast':>9}{'Slow':>9}  Signal")
     for day, row in averages_example().iterrows():
-        color = {"buy": "good", "sell": "bad"}.get(row["Signal"], "dim")
-        print(f"{day:8}{row['Price']:>8.0f}{row['Fast']:>9.1f}{row['Slow']:>9.1f}   {paint(row['Signal'].upper(), color)}")
-    print("Fast rises above slow: buy. Fast drops below slow: sell.")
+        print(f"{day:8}{row['Price']:>8.0f}{row['Fast']:>9.1f}{row['Slow']:>9.1f}  {row['Signal']}")
 
-    heading("2. Every real trade (50-day and 200-day averages)")
-    print(paint(f"{'Held from':14}{'Held to':14}{'Days':>5}{'Result':>9}", "dim"))
+    print(f"\nTrades\n{'From':13}{'To':13}{'Days':>5}{'Return':>9}")
     for _, t in trades.iterrows():
-        change = f"{t['Return']:+.0%}"
-        still_open = "  still open" if t["Status"] == "open" else ""
-        print(f"{t['First day held']:%d %b %Y}   {t['Last day held']:%d %b %Y}   {t['Days']:>5}"
-              f"{paint(f'{change:>9}', 'good' if t['Return'] > 0 else 'bad')}{still_open}")
+        print(f"{t['First day held']:%d %b %Y}  {t['Last day held']:%d %b %Y}  {t['Days']:>5}{t['Return']:>+9.1%}"
+              f"{'  open' if t['Status'] == 'open' else ''}")
 
-    heading("3. What $1,000 became")
+    print(f"\nResult\n{'':18}{'Crossover':>12}{'Buy and hold':>15}")
     dollars = START_BALANCE * (1 + result["Total return"])
-    for name, value in dollars.items():
-        bar = "\u2588" * round(30 * value / dollars.max())
-        print(f"{name:14}{paint(bar, 'gold' if name == 'Buy and hold' else 'dim')} ${value:,.0f}")
-
-    heading("4. Side by side")
-    print(paint(f"{'':18}{'Crossover':>12}{'Buy and hold':>15}", "dim"))
-    for label, column, style in (("Return a year", "Return a year", ".1%"), ("Worst fall", "Max drawdown", ".0%"),
+    print(f"{'$1,000 became':18}{dollars['Crossover']:>12,.0f}{dollars['Buy and hold']:>15,.0f}")
+    for label, column, style in (("Return a year", "Return a year", ".1%"), ("Max drawdown", "Max drawdown", ".1%"),
                                  ("Sharpe", "Sharpe", ".2f"), ("Time in gold", "Time holding gold", ".0%")):
         print(f"{label:18}{format(result.loc['Crossover', column], style):>12}"
               f"{format(result.loc['Buy and hold', column], style):>15}")
-
-    winner = dollars.idxmax()
-    print("\n" + paint(f"{winner} won by ${dollars.max() - dollars.min():,.0f} for every $1,000.",
-                       "good" if winner == "Crossover" else "bad"))
-    print(f"50/200 ranked {rank} of the {pairs} pairs of averages tested over these years.")
+    print(f"\n50/200 ranked {rank} of {pairs} pairs by total return.")
 
 
 def plot_report(table, result, bars):
     dollars = START_BALANCE * (1 + result["Total return"])
-    winner, loser = dollars.idxmax(), dollars.idxmin()
-    fig = plt.figure(figsize=(12, 9), layout="constrained")
-    fig.suptitle(f"{winner} turned $1,000 into ${dollars[winner]:,.0f}. {loser} ended at ${dollars[loser]:,.0f}.",
-                 x=0.01, ha="left", fontsize=17, fontweight="bold", color=PLUM)
+    fig = plt.figure(figsize=(11, 8), layout="constrained")
+    fig.suptitle("Gold and the EWMA 50/200 crossover, January 2021 to December 2026", x=0.01, ha="left")
     grid = fig.add_gridspec(2, 2, height_ratios=[3, 2])
     top, left = fig.add_subplot(grid[0, :]), fig.add_subplot(grid[1, 0])
     right = fig.add_subplot(grid[1, 1], sharey=left)
 
-    panel(top, "Gold, one candle a week. Shaded while the rule owns gold")
-    top.fill_between(table.index, 0, 1, where=table["Position"] == 1, transform=top.get_xaxis_transform(),
-                     color="#fdf6dc", lw=0, zorder=0)
-    candles.draw(top, candles.from_bars(bars.loc[table.index[0]:table.index[-1]], "W"))
-    top.plot(table["Fast"], color=PLUM, lw=2, zorder=4, label="Fast average, 50 days")
-    top.plot(table["Slow"], color=GOLD, lw=2, zorder=4, label="Slow average, 200 days")
-    change = table["Position"].diff()
-    for label, value, marker, color, side in (("Buy", 1, "^", candles.UP, -1), ("Sell", -1, "v", candles.DOWN, 1)):
-        days = table[change == value]
-        top.scatter(days.index, days["Price"] * (1 + side * 0.07), marker=marker, s=110, color=color,
-                    edgecolor=PLUM, zorder=5, label=label)
-    top.legend(loc="upper left", frameon=False, labelcolor=PLUM)
-
-    for ax, name in ((left, "Buy and hold"), (right, "Crossover")):
-        panel(ax, f"{name}: $1,000 became ${dollars[name]:,.0f}. One candle a month")
-        ax.axhline(START_BALANCE, color=MUTED, lw=1, ls=":")
+    weeks = candles.from_bars(bars.loc[table.index[0]:table.index[-1]], "W-FRI")
+    draw_gold(top, table, weeks)
+    for ax, name in ((left, "Crossover"), (right, "Buy and hold")):
+        ax.set_title(f"{name}, $1,000 to ${dollars[name]:,.0f}, monthly")
+        ax.axhline(START_BALANCE, color=GREY, lw=0.6)
         candles.draw(ax, candles.from_line(START_BALANCE * (1 + table[name]).cumprod(), "ME", START_BALANCE))
-    for ax in (top, left, right):
-        ax.yaxis.set_major_formatter("${x:,.0f}")
+        ax.yaxis.set_major_formatter("{x:,.0f}")
     path = OUT / "crossover_report.png"
     fig.savefig(path, dpi=170)
     plt.close(fig)
     return path
 
 
+def draw_gold(ax, table, weeks):
+    """Weekly gold candles with both averages, shaded while the rule holds gold, and every trade marked."""
+    ax.set_title("Gold, US dollars an ounce, weekly. Shaded: holding gold")
+    ax.fill_between(table.index, 0, 1, where=table["Position"] == 1, transform=ax.get_xaxis_transform(),
+                    color=SHADE, lw=0, zorder=0)
+    candles.draw(ax, weeks)
+    ax.plot(table["Fast"], color=LINE, lw=1.1, zorder=4, label="EWMA 50")
+    ax.plot(table["Slow"], color=LINE, lw=1.1, ls="--", zorder=4, label="EWMA 200")
+    change = table["Position"].diff()
+    for text, value, edge, marker, side in (("Buy", 1, "Low", "^", -1), ("Sell", -1, "High", "v", 1)):
+        for when in table.index[change == value]:
+            price = weeks.loc[when:, edge].iloc[0]  # that week's candle, so the mark stays clear of it
+            ax.annotate(text, (when, price), (0, side * 20), textcoords="offset points", ha="center", va="center",
+                        fontsize=8, zorder=6, annotation_clip=True,
+                        bbox={"fc": "white", "ec": "none", "alpha": 0.8, "pad": 0.8})
+            ax.annotate("", (when, price), (0, side * 15), textcoords="offset points", annotation_clip=True, zorder=6,
+                        arrowprops={"arrowstyle": "-|>", "color": candles.INK, "lw": 0.8, "shrinkA": 0, "shrinkB": 2})
+    ax.margins(y=0.1)
+    ax.legend(loc="upper left", ncols=2)
+    ax.yaxis.set_major_formatter("{x:,.0f}")
+
+
 def main():
-    os.system("")  # turns on colours in older Windows terminals
-    sys.stdout.reconfigure(encoding="utf-8")
     price = cached("XAU_2026", lambda: yahoo_gold(TO))
     # Averages start from earlier prices, so the signal is ready on the first day
     table = backtest(price).loc[FROM:TO]
@@ -165,7 +145,7 @@ def main():
     rank = int(pairs["Total return"].rank(ascending=False)["50/200"])
     print_report(table, result, trades, rank, len(pairs))
     chart = plot_report(table, result, cached_bars("XAU_daily", lambda: yahoo_bars(TO)))
-    print(paint(f"\nChart: {chart}", "dim"))
+    print(f"Chart: {chart}")
     if sys.stdout.isatty():
         webbrowser.open(chart.as_uri())
 

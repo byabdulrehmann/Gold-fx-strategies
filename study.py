@@ -4,7 +4,16 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-matplotlib.rcParams["text.parse_math"] = False  # two dollar signs in a title are prices, not maths
+matplotlib.rcParams.update({
+    "text.parse_math": False,  # two dollar signs in a title are prices, not maths
+    "font.family": "sans-serif", "font.sans-serif": ["Arial", "DejaVu Sans"], "font.size": 9,
+    "axes.titlesize": 10, "axes.titlelocation": "left", "figure.titlesize": 12, "figure.titleweight": "bold",
+    "axes.edgecolor": "#8c8c8c", "axes.linewidth": 0.6, "axes.axisbelow": True,
+    "axes.grid": True, "axes.grid.axis": "y", "grid.color": "#e3e3e3", "grid.linewidth": 0.5,
+    "xtick.direction": "in", "ytick.direction": "in", "xtick.color": "#8c8c8c", "ytick.color": "#8c8c8c",
+    "xtick.labelcolor": "#1a1a1a", "ytick.labelcolor": "#1a1a1a",
+    "legend.frameon": False,
+})
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -15,6 +24,7 @@ from data import FX, excess_returns, load
 
 OUT = Path(__file__).parent / "results"
 HOLDOUT = "2015-01-01"
+LINE, GREY, SHADE = "#1f3b5c", "#6b6b6b", "#f2f2f2"
 
 
 def alpha(y, x):
@@ -30,46 +40,34 @@ def alpha(y, x):
     return beta[0] * bt.DAYS, beta[0] / np.sqrt((inv @ S @ inv)[0, 0]), beta[1]
 
 
-INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
 
 
 def new_chart(title, subtitle):
     fig, ax = plt.subplots(figsize=(10, 5.2), layout="constrained")
-    fig.suptitle(title, x=0.01, ha="left", fontsize=14, fontweight="bold", color=INK)
-    ax.set_title(subtitle, loc="left", fontsize=10, color=MUTED, pad=12)
-    ax.spines[:].set_visible(False)
-    ax.tick_params(colors=MUTED, length=0)
-    ax.set_axisbelow(True)
+    fig.suptitle(title, x=0.01, ha="left")
+    ax.set_title(subtitle, fontsize=9, color=GREY)
     return fig, ax
-
-
-def panel(ax, title):
-    ax.set_title(title, loc="left", fontsize=11, color=INK)
-    ax.spines[:].set_visible(False)
-    ax.tick_params(colors=MUTED, length=0)
-    ax.set_axisbelow(True)
-    ax.grid(axis="y", color=GRID, lw=0.8)
 
 
 def panels(rows, columns, title, subtitle, figsize):
     fig, axes = plt.subplots(rows, columns, figsize=figsize, sharex=True, sharey=True, layout="constrained")
-    fig.suptitle(f"{title}\n", x=0.01, ha="left", fontsize=14, fontweight="bold", color=INK)
-    fig.text(0.01, 0.985 - 0.33 / figsize[1], subtitle, fontsize=10, color=MUTED, va="top")
+    fig.suptitle(f"{title}\n", x=0.01, ha="left", linespacing=1.7)
+    fig.text(0.01, 0.985 - 0.25 / figsize[1], subtitle, color=GREY, va="top")
     return fig, axes.flat
 
 
 def plot_growth(books, title, note, file):
-    fig, axes = panels(1, 2, title, "$1,000 in excess of cash, after costs, log scale. One candle a quarter. "
-                       f"Shaded: held-out period.{note}", (12, 5.6))
+    fig, axes = panels(1, 2, title, "$1,000 in excess of cash, after costs, log scale. Quarterly candles. "
+                       f"Shaded from 2015: held-out period.{note}", (12, 5.6))
     balance = 1000 * (1 + books).cumprod()
     for ax, (name, line) in zip(axes, balance.items()):
-        panel(ax, f"{name}: ${line.iloc[-1]:,.0f}")
-        ax.axvspan(pd.Timestamp(HOLDOUT), line.index[-1], color="#f4f4f4", lw=0)
+        ax.set_title(f"{name}, ${line.iloc[-1]:,.0f}")
+        ax.axvspan(pd.Timestamp(HOLDOUT), line.index[-1], color=SHADE, lw=0)
         candles.draw(ax, candles.from_line(line, "QE", 1000))
         ax.set_yscale("log")
     low, high = ax.get_ylim()
     ticks = [t for t in (250, 500, 750, 1000, 1500, 2000, 4000, 8000) if low < t < high]
-    ax.set_yticks(ticks, [f"${t:,}" for t in ticks])
+    ax.set_yticks(ticks, [f"{t:,}" for t in ticks])
     ax.minorticks_off()
     fig.savefig(OUT / file, dpi=200)
     plt.close(fig)
@@ -77,33 +75,31 @@ def plot_growth(books, title, note, file):
 
 def plot_shift(table, title, file):
     """One candle per setting: opens at the Sharpe before 2015 and closes at the Sharpe after it."""
-    fig, ax = new_chart(title, "Sharpe after costs. Each candle opens at the 2003 to 2014 result and closes at the 2015 to 2026 one.\n"
-                               "Green improved, red got worse. No wicks, because there are only two values.")
+    fig, ax = new_chart(title, "After costs. Open is 2003 to 2014, close is 2015 to 2026. Filled candles fell, hollow ones rose.")
     ohlc = pd.DataFrame({"Open": table["Design"], "Close": table["Held-out"]})
     ohlc["High"], ohlc["Low"] = ohlc.max(axis=1), ohlc.min(axis=1)
     x = np.arange(len(ohlc))
-    candles.draw(ax, ohlc, x)
+    candles.draw(ax, ohlc, x, width=0.3)
     for i, row in enumerate(ohlc.itertuples()):
         down = row.Close < row.Open
         for value, above in ((row.Open, down), (row.Close, not down)):
             ax.annotate(f"{value:.2f}", (i, value), (0, 4 if above else -4), textcoords="offset points", ha="center",
-                        va="bottom" if above else "top", fontsize=9, color=INK)
-    ax.axhline(0, color="#a0a0a0", lw=1, zorder=1)
+                        va="bottom" if above else "top", fontsize=8)
+    ax.axhline(0, color=GREY, lw=0.6, zorder=1)
     ax.set_xticks(x, ohlc.index)
     ax.margins(y=0.1)
-    ax.grid(axis="y", color=GRID, lw=0.8)
     fig.savefig(OUT / file, dpi=200)
     plt.close(fig)
 
 
 def plot_carry_parts(parts):
-    fig, axes = panels(2, 2, "Carry collected the interest, but price moves took most of it back",
-                       "Running total, % of equity, not compounded. One candle a quarter. Shaded: held-out period.",
+    fig, axes = panels(2, 2, "Carry return by source",
+                       "Running total, % of equity, not compounded. Quarterly candles. Shaded from 2015: held-out period.",
                        (12, 7.6))
     for ax, (name, line) in zip(axes, (100 * parts.cumsum()).items()):
-        panel(ax, f"{name}: {line.iloc[-1]:+.0f}%")
-        ax.axvspan(pd.Timestamp(HOLDOUT), line.index[-1], color="#f4f4f4", lw=0)
-        ax.axhline(0, color="#a0a0a0", lw=1, zorder=1)
+        ax.set_title(f"{name}, {line.iloc[-1]:+.0f}%")
+        ax.axvspan(pd.Timestamp(HOLDOUT), line.index[-1], color=SHADE, lw=0)
+        ax.axhline(0, color=GREY, lw=0.6, zorder=1)
         candles.draw(ax, candles.from_line(line, "QE", 0))
     fig.savefig(OUT / "carry_parts.png", dpi=200)
     plt.close(fig)
@@ -191,13 +187,13 @@ def main():
         print(f"{name}: average gross exposure {h.abs().sum(axis=1).mean():.2f}x, "
               f"turnover {h.diff().abs().sum(axis=1).mean() * bt.DAYS:.0f}x equity a year")
     plot_growth(books[["Trend", "Always long gold"]],
-                "Trend-following looked fine until 2014, then gave it all back", "", "growth.png")
+                "Trend and always long gold, 2003 to 2026", "", "growth.png")
     plot_growth(books[["Trend, FX only", "Carry, FX only"]],
-                "Neither strategy made money on currencies",
+                "Trend and carry on currencies, 2003 to 2026",
                 " Carry runs at about half the volatility of trend.", "carry_vs_trend.png")
     split = pd.DataFrame({k: d.sum(axis=1) for k, d in parts.items()}).loc[start:]
     plot_carry_parts(split.assign(Net=split.sum(axis=1)))
-    plot_shift(lookbacks, "The collapse is not down to one unlucky lookback", "lookbacks.png")
+    plot_shift(lookbacks, "Trend Sharpe ratio by lookback", "lookbacks.png")
 
 
 if __name__ == "__main__":

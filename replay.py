@@ -11,9 +11,9 @@ from matplotlib.dates import DateFormatter, YearLocator
 from PIL import Image
 
 import candles
-from crossover import FROM, GOLD, PLUM, START_BALANCE, TO, backtest
+from crossover import FROM, START_BALANCE, TO, backtest, draw_gold
 from data import cached, cached_bars, yahoo_bars, yahoo_gold
-from study import MUTED, OUT, panel
+from study import GREY, OUT
 
 WINDOW = pd.Timedelta(weeks=70)  # how much of the gold chart is on screen
 NAMES = ("Crossover", "Buy and hold")
@@ -28,45 +28,31 @@ def draw_frame(table, balance, weeks, day):
     view = seen.loc[left_edge:]
     owns = seen["Position"].iloc[-1] == 1
 
-    fig.text(0.02, 0.945, f"{day:%B %Y}", fontsize=20, fontweight="bold", color=PLUM)
-    status, color = ("Owns gold", candles.UP) if owns else ("Waiting in cash", MUTED)
+    fig.text(0.07, 0.945, f"{day:%d %B %Y}", fontsize=12, fontweight="bold")
+    status = "Holding gold" if owns else "In cash"
     if day == table.index[-1]:
         final = money.iloc[-1]
-        status, color = f"{final.idxmax()} won by ${final.max() - final.min():,.0f}", PLUM
-    fig.text(0.97, 0.945, status, fontsize=16, fontweight="bold", ha="right", color=color)
-    grid = fig.add_gridspec(2, 2, height_ratios=[3, 2], left=0.075, right=0.97, top=0.88, bottom=0.06,
-                            hspace=0.34, wspace=0.16)
+        status = f"{final.idxmax()} ahead by ${final.max() - final.min():,.0f}"
+    fig.text(0.97, 0.945, status, fontsize=11, ha="right")
+    grid = fig.add_gridspec(2, 2, height_ratios=[3, 2], left=0.07, right=0.97, top=0.885, bottom=0.05,
+                            hspace=0.24, wspace=0.14)
     top = fig.add_subplot(grid[0, :])
-    panel(top, "Gold, one candle a week. Shaded while the rule owns gold")
-    top.fill_between(view.index, 0, 1, where=view["Position"] == 1, transform=top.get_xaxis_transform(),
-                     color="#fdf6dc", lw=0, zorder=0)
-    candles.draw(top, weeks.loc[left_edge:])
-    top.plot(view["Fast"], color=PLUM, lw=2, zorder=4, label="Fast average")
-    top.plot(view["Slow"], color=GOLD, lw=2, zorder=4, label="Slow average")
-    change = view["Position"].diff()
-    for text, value, color, side, edge in (("BUY", 1, candles.UP, -1, "Low"), ("SELL", -1, candles.DOWN, 1, "High")):
-        for when in view.index[change == value]:
-            price = weeks.loc[when:, edge].iloc[0]  # that week's candle, so the tag stays clear of it
-            top.annotate(text, (when, price), (0, side * 34), textcoords="offset points", ha="center", va="center",
-                         fontsize=10, fontweight="bold", color="white", zorder=6, annotation_clip=True,
-                         bbox={"boxstyle": "round,pad=0.35", "fc": color, "ec": "none"},
-                         arrowprops={"arrowstyle": "-|>", "color": color, "lw": 1.5})
+    draw_gold(top, view, weeks.loc[left_edge:])
     top.set_xlim(left_edge, left_edge + WINDOW * 1.04)
     top.margins(y=0.18)
-    top.legend(loc="upper left", frameon=False, labelcolor=PLUM, ncols=2)
+    top.autoscale_view(scalex=False)
 
     for i, name in enumerate(NAMES):
         ax = fig.add_subplot(grid[1, i])
-        panel(ax, f"{name}: ${money[name].iloc[-1]:,.0f}")
-        ax.axhline(START_BALANCE, color=MUTED, lw=1, ls=":")
+        ax.set_title(f"{name}, ${money[name].iloc[-1]:,.0f}")
+        ax.axhline(START_BALANCE, color=GREY, lw=0.6)
         candles.draw(ax, candles.from_line(money[name], "ME", START_BALANCE))
         # Both charts share a scale that zooms out as time passes
         ax.set_xlim(table.index[0], max(day, table.index[0] + pd.Timedelta(days=365)) + pd.Timedelta(days=30))
         ax.set_ylim(money.min().min() * 0.95, max(money.max().max(), START_BALANCE * 1.1) * 1.04)
         ax.xaxis.set_major_locator(YearLocator())
         ax.xaxis.set_major_formatter(DateFormatter("%Y"))
-        ax.yaxis.set_major_formatter("${x:,.0f}")
-    top.yaxis.set_major_formatter("${x:,.0f}")
+        ax.yaxis.set_major_formatter("{x:,.0f}")
     fig.canvas.draw()
     image = Image.fromarray(np.asarray(fig.canvas.buffer_rgba())).convert("RGB")
     plt.close(fig)
@@ -83,7 +69,7 @@ def main():
     print(f"Drawing {len(days)} frames. This takes a couple of minutes.", flush=True)
     with ProcessPoolExecutor(4) as pool:
         frames = list(pool.map(partial(draw_frame, table, balance, weeks), days, chunksize=8))
-    palette = frames[-1].quantize(128)  # one shared palette stops colours flickering and keeps the file small
+    palette = frames[-1].quantize(32)  # one shared palette stops colours flickering and keeps the file small
     frames = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     path = OUT / "replay.gif"
     frames[0].save(path, save_all=True, append_images=frames[1:], loop=0,
