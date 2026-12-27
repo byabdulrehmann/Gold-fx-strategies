@@ -14,13 +14,14 @@ import webbrowser
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.dates import DateFormatter
 
 import backtest as bt
-from crossover import GOLD, PLUM, RED, paint
+import candles
+from crossover import PLUM, START_BALANCE, paint
 from data import cached, cached_bars, futures_1h, spot_15m, yahoo_gold
-from study import GRID, MUTED, OUT
+from study import MUTED, OUT, panel
 
-START_BALANCE = 1000.0
 RISK = 0.01  # aim to lose 1% of the balance when the stop is hit
 MAX_RISK = 0.02  # take the smallest lot only if it risks no more than this
 LEVERAGE = 20  # EU and UK retail limit on gold
@@ -44,7 +45,7 @@ def session_days(bars, session, open_days):
 
 
 def day_trade(t, per_hour, rule):
-    """Return (side, entry, stop, exit) for one session, or None when there is no signal."""
+    """Return (side, entry, stop, exit, entry bar, exit bar) for one session, or None when there is no signal."""
     o, h, l, c = (t[x].to_numpy() for x in ("Open", "High", "Low", "Close"))
     high, low = h[:per_hour].max(), l[:per_hour].min()
     if rule == "Breakout":
@@ -63,8 +64,8 @@ def day_trade(t, per_hour, rule):
         return None
     for i in range(first, len(c)):
         if (l[i] <= stop) if side == 1 else (h[i] >= stop):
-            return side, entry, stop, min(o[i], stop) if side == 1 else max(o[i], stop)  # a gap fills worse
-    return side, entry, stop, c[-1]
+            return side, entry, stop, min(o[i], stop) if side == 1 else max(o[i], stop), first, i  # a gap fills worse
+    return side, entry, stop, c[-1], first, len(c) - 1
 
 
 def all_trades(days, rule, cost=COST):
@@ -73,7 +74,7 @@ def all_trades(days, rule, cost=COST):
     for day, t, per_hour in days:
         trade = day_trade(t, per_hour, rule)
         if trade:
-            side, entry, stop, exit_ = trade
+            side, entry, stop, exit_ = trade[:4]
             rows.append((day, side, entry, abs(entry - stop), side * (exit_ - entry) - cost * (entry + exit_)))
     df = pd.DataFrame(rows, columns=["Day", "Side", "Entry", "Stop distance", "Profit per ounce"]).set_index("Day")
     # What the trade does to an account of any size that risks 1%
@@ -125,23 +126,44 @@ def preparation(split, year=2026):
 
 
 def plot(accounts, table):
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5.6), sharey=True, layout="constrained")
-    fig.suptitle("What $1,000 became day trading gold, after costs", x=0.01, ha="left", fontsize=17,
-                 fontweight="bold", color=PLUM)
-    colors = {"Breakout": RED, "Crossover": PLUM, "Always buy": GOLD}
-    for ax, session in zip(axes, SESSIONS):
-        ax.set_title(f"{session} session", loc="left", fontsize=12, color=MUTED)
+    fig, axes = plt.subplots(2, 3, figsize=(14, 8), sharex=True, sharey=True, layout="constrained")
+    fig.suptitle("What $1,000 became day trading gold, after costs. One candle a month", x=0.01, ha="left",
+                 fontsize=17, fontweight="bold", color=PLUM)
+    for ax, (session, rule) in zip(axes.flat, accounts):
+        panel(ax, f"{session}, {rule.lower()}: ${table.loc[(session, rule), '$1,000 became']:,.0f}")
         ax.axhline(START_BALANCE, color=MUTED, lw=1, ls=":")
-        for rule in RULES:
-            ax.plot(accounts[session, rule]["Balance"], color=colors[rule], lw=2,
-                    label=f"{rule}  ${table.loc[(session, rule), '$1,000 became']:,.0f}")
-        ax.legend(loc="best", frameon=False, labelcolor=PLUM)
+        candles.draw(ax, candles.from_line(accounts[session, rule]["Balance"], "ME", START_BALANCE))
         ax.yaxis.set_major_formatter("${x:,.0f}")
-        ax.spines[:].set_visible(False)
-        ax.tick_params(colors=MUTED, length=0)
-        ax.grid(axis="y", color=GRID, lw=0.8)
-        ax.set_axisbelow(True)
     path = OUT / "sessions.png"
+    fig.savefig(path, dpi=170)
+    plt.close(fig)
+    return path
+
+
+def plot_trades(split):
+    """The latest breakout trade in each session, so the examples are not picked for looks."""
+    fig, axes = plt.subplots(2, 1, figsize=(12, 9), layout="constrained")
+    fig.suptitle("The latest breakout trade in each session. One candle is 15 minutes", x=0.01, ha="left",
+                 fontsize=17, fontweight="bold", color=PLUM)
+    for ax, (session, days) in zip(axes, split.items()):
+        day, t, per_hour, trade = next((d, t, k, trade) for d, t, k in reversed(days)
+                                       if (trade := day_trade(t, k, "Breakout")))
+        side, entry, stop, exit_, first, last = trade
+        x = t.index.tz_localize(None)
+        bar = x[1] - x[0]
+        profit = side * (exit_ - entry) - COST * (entry + exit_)
+        panel(ax, f"{session}, {day:%d %B %Y}: {'bought' if side == 1 else 'sold short'} at ${entry:,.2f}, closed at "
+                  f"${exit_:,.2f}, {'made' if profit > 0 else 'lost'} ${abs(profit):,.2f} an ounce after costs")
+        ax.axvspan(x[0] - bar / 2, x[per_hour] - bar / 2, color="#fdf6dc", lw=0, label="First hour")
+        candles.draw(ax, t, x)
+        ax.hlines(stop, x[first], x[last], color=candles.DOWN, ls="--", lw=1.5, label="Stop")
+        ax.plot([x[first] - bar / 2, x[last] + bar / 2], [entry, exit_], color=PLUM, lw=1.5, marker="o", ms=7, zorder=5,
+                label="Entry to exit")
+        ax.legend(loc="center left", bbox_to_anchor=(1, 0.5), frameon=False, labelcolor=PLUM)
+        ax.xaxis.set_major_formatter(DateFormatter("%H:%M"))
+        ax.yaxis.set_major_formatter("${x:,.0f}")
+        ax.set_xlabel(f"Time in {'Tokyo' if session == 'Asian' else session}", color=MUTED)
+    path = OUT / "sessions_trades.png"
     fig.savefig(path, dpi=170)
     plt.close(fig)
     return path
@@ -198,10 +220,10 @@ def main():
     for name, t in {"result": table, "years": years, "costs": costs, "2027": prep, "futures_check": check}.items():
         t.astype(float).round(4).to_csv(OUT / f"sessions_{name}.csv")
     print_report(table, prep, START_BALANCE * daily[FROM:].iloc[-1] / daily[:FROM].iloc[-1])
-    chart = plot({k: account(t) for k, t in trades.items()}, table)
-    print(paint(f"\nChart: {chart}", "dim"))
-    if sys.stdout.isatty():
-        webbrowser.open(chart.as_uri())
+    for chart in (plot({k: account(t) for k, t in trades.items()}, table), plot_trades(split)):
+        print(paint(f"\nChart: {chart}", "dim"))
+        if sys.stdout.isatty():
+            webbrowser.open(chart.as_uri())
 
 
 if __name__ == "__main__":

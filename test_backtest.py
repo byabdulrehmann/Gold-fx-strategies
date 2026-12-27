@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 import backtest as bt
+import candles
 import sessions
 import crossover
 from data import excess_returns
@@ -117,9 +118,9 @@ def _session(prices):
 def test_breakout_enters_after_signal_and_respects_stop():
     # First hour spans 100 to 102, bar 5 closes at 103, then the price falls through the stop at 100
     t = _session([100, 102, 101, 101, 101, 103, 103] + [99] * 25)
-    assert sessions.day_trade(t, 4, "Breakout") == (1, 103, 100, 100)
+    assert sessions.day_trade(t, 4, "Breakout") == (1, 103, 100, 100, 6, 7)
     winner = _session([100, 102, 101, 101, 101, 103, 103] + [110] * 25)
-    assert sessions.day_trade(winner, 4, "Breakout") == (1, 103, 100, 110)
+    assert sessions.day_trade(winner, 4, "Breakout") == (1, 103, 100, 110, 6, 31)
     assert sessions.day_trade(_session([100, 102] + [101] * 30), 4, "Breakout") is None
 
 
@@ -141,3 +142,11 @@ def test_small_account_sizing():
     result = sessions.account(trades)
     assert result["Ounces"].tolist() == [2, 1, 0]  # 1% risk, smallest lot, too risky so skipped
     assert result["Balance"].tolist() == [1020, 1005, 1005]
+
+
+def test_candles_from_balance():
+    balance = pd.Series([1010.0, 990.0, 1200.0], pd.to_datetime(["2026-01-05", "2026-01-20", "2026-03-10"]))
+    c = candles.from_line(balance, "ME", 1000)
+    assert c.loc["2026-01-31"].tolist() == [1000, 1010, 990, 990]
+    assert c.loc["2026-02-28"].tolist() == [990, 990, 990, 990]  # no trades, so a flat candle
+    assert c.loc["2026-03-31"].tolist() == [990, 1200, 990, 1200]

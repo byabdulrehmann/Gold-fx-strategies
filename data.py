@@ -43,7 +43,8 @@ def fred(series):
     return df.iloc[:, 0].rename(series).dropna()
 
 
-def yahoo_gold(end=END):
+def yahoo_bars(end=END):
+    """Daily gold futures open, high, low and close."""
     # Yahoo rejects the default requests user agent
     r = _get(
         "https://query1.finance.yahoo.com/v8/finance/chart/GC=F",
@@ -51,8 +52,13 @@ def yahoo_gold(end=END):
         headers={"User-Agent": "Mozilla/5.0"},
     ).json()["chart"]["result"][0]
     idx = pd.to_datetime(r["timestamp"], unit="s", utc=True).tz_convert("America/New_York").tz_localize(None).normalize()
-    s = pd.Series(r["indicators"]["quote"][0]["close"], index=idx, name="XAU").dropna()
-    return s[~s.index.duplicated(keep="last")]
+    q = r["indicators"]["quote"][0]
+    df = pd.DataFrame({c: q[c.lower()] for c in ("Open", "High", "Low", "Close")}, index=idx).dropna(subset="Close")
+    return df[~df.index.duplicated(keep="last")]
+
+
+def yahoo_gold(end=END):
+    return yahoo_bars(end)["Close"].rename("XAU")
 
 
 def cached(name, fetch):
@@ -64,7 +70,7 @@ def cached(name, fetch):
 
 
 def cached_bars(name, fetch):
-    """Intraday open/high/low/close bars, indexed by UTC start time."""
+    """Open, high, low and close bars. Intraday ones are indexed by UTC start time."""
     path = CACHE / f"{name}.csv"
     if not path.exists():
         CACHE.mkdir(exist_ok=True)

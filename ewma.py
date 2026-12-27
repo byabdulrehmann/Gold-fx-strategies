@@ -1,12 +1,12 @@
 """EWMA crossover study: python ewma.py. Prints the tables and writes them to results/."""
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
-from matplotlib.colors import TwoSlopeNorm, LinearSegmentedColormap
 
 import backtest as bt
+import candles
+from crossover import GOLD, PLUM
 from data import excess_returns, load
-from study import BLUE, HOLDOUT, INK, MUTED, ORANGE, OUT, alpha, new_chart, plot_growth
+from study import HOLDOUT, MUTED, OUT, alpha, new_chart, plot_growth, plot_shift
 
 FAST, SLOW = (5, 10, 20, 50), (50, 100, 150, 200)
 PERIODS = {"Full": slice(None), "Design": slice(None, "2014-12-31"), "Held-out": slice(HOLDOUT, None)}
@@ -14,37 +14,15 @@ PERIODS = {"Full": slice(None), "Design": slice(None, "2014-12-31"), "Held-out":
 
 def plot_signal(returns):
     fig, ax = new_chart("The rule: hold gold while the fast average is above the slow one",
-                        "Gold excess-return index with 50 and 200-day EWMAs, since 2019. Shaded: short gold.")
-    fast, slow = bt.crossover_averages(returns, *bt.CROSSOVER)
-    lines = pd.DataFrame({"Gold": (1 + returns).cumprod()["XAU"], "50-day EWMA": fast["XAU"],
-                          "200-day EWMA": slow["XAU"]}).loc["2019":]
-    for (name, line), color, width in zip(lines.items(), ("#b5b5b5", BLUE, ORANGE), (1, 2, 2)):
-        ax.plot(line, color=color, lw=width, label=name)
-    ax.fill_between(lines.index, 0, 1, where=lines["50-day EWMA"] < lines["200-day EWMA"],
-                    transform=ax.get_xaxis_transform(), color="#eeeeee", lw=0, zorder=0)
+                        "Gold excess-return index, one candle a week since 2019. Shaded: short gold.")
+    fast, slow = (a["XAU"].loc["2019":] for a in bt.crossover_averages(returns, *bt.CROSSOVER))
+    index = (1 + returns["XAU"]).cumprod()
+    candles.draw(ax, candles.from_line(index.loc["2019":], "W", index.loc[:"2018"].iloc[-1]))
+    ax.plot(fast, color=PLUM, lw=1.8, zorder=4, label="50-day EWMA")
+    ax.plot(slow, color=GOLD, lw=1.8, zorder=4, label="200-day EWMA")
+    ax.fill_between(fast.index, 0, 1, where=fast < slow, transform=ax.get_xaxis_transform(), color="#eeeeee", lw=0, zorder=0)
     ax.legend(loc="upper left", frameon=False, labelcolor=MUTED)
     fig.savefig(OUT / "ewma_signal.png", dpi=200)
-    plt.close(fig)
-
-
-def plot_grid(grid, title):
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.6), layout="constrained")
-    fig.suptitle(title, x=0.01, ha="left", fontsize=14, fontweight="bold", color=INK)
-    limit = grid[["Design", "Held-out"]].abs().max().max()
-    cmap = LinearSegmentedColormap.from_list("diverging", [ORANGE, "#efefef", BLUE])
-    for ax, (period, label) in zip(axes, {"Design": "2003 to 2014", "Held-out": "Held-out, 2015 to 2026"}.items()):
-        table = grid[period].unstack()
-        ax.imshow(table, cmap=cmap, norm=TwoSlopeNorm(0, -limit, limit), aspect="auto")
-        for i, j in np.argwhere(table.notna().to_numpy()):
-            ax.text(j, i, f"{table.iloc[i, j]:.2f}", ha="center", va="center", color=INK)
-        ax.set_title(f"Sharpe after costs, {label}", loc="left", fontsize=10, color=MUTED)
-        ax.set_xticks(range(len(table.columns)), table.columns)
-        ax.set_yticks(range(len(table.index)), table.index)
-        ax.set_xlabel("Slow span, days", color=MUTED)
-        ax.set_ylabel("Fast span, days", color=MUTED)
-        ax.tick_params(colors=MUTED, length=0)
-        ax.spines[:].set_visible(False)
-    fig.savefig(OUT / "ewma_grid.png", dpi=200)
     plt.close(fig)
 
 
@@ -105,7 +83,8 @@ def main():
     plot_signal(gold)
     plot_growth(books[["EWMA, gold", "Always long gold"]],
                 "The 50/200 crossover kept up with gold until 2014, then fell far behind", "", "ewma_growth.png")
-    plot_grid(grids["gold"], "Gold: the best pair before 2015 was one of the worst afterwards")
+    pairs = grids["gold"].set_axis([f"{f}/{s}" for f, s in grids["gold"].index])
+    plot_shift(pairs, "Gold: the best pair before 2015 was one of the worst afterwards", "ewma_grid.png")
 
 
 if __name__ == "__main__":
