@@ -6,6 +6,7 @@ import backtest as bt
 import candles
 import sessions
 import crossover
+import replay
 from data import excess_returns
 
 
@@ -150,3 +151,17 @@ def test_candles_from_balance():
     assert c.loc["2026-01-31"].tolist() == [1000, 1010, 990, 990]
     assert c.loc["2026-02-28"].tolist() == [990, 990, 990, 990]  # no trades, so a flat candle
     assert c.loc["2026-03-31"].tolist() == [990, 1200, 990, 1200]
+
+
+def test_replay_frame_never_shows_the_future():
+    days = pd.bdate_range("2021-01-01", periods=400)
+    price = pd.Series(100 + 10 * np.sin(np.arange(400) / 15), index=days)
+    changed = price.where(price.index <= days[300], price * 3)
+
+    def frame(line):
+        table = crossover.backtest(line, 5, 20)
+        weeks = replay.candles.from_bars(pd.DataFrame({c: line for c in ("Open", "High", "Low", "Close")}), "W-FRI")
+        balance = 1000 * (1 + table[list(replay.NAMES)].fillna(0)).cumprod()
+        return replay.draw_frame(table, balance, weeks, weeks.index[weeks.index <= days[300]][-1])
+
+    assert frame(price).tobytes() == frame(changed).tobytes()
