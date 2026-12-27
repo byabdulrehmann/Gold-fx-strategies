@@ -35,7 +35,7 @@ Rules:
 | Max drawdown | -34% | -34% |
 | Time in gold | 77% | 100% |
 
-The rule lost money on all four trades that began in 2021 and 2022, when gold moved sideways. One of the seven trades, October 2023 to July 2026, made 106%. The other six together lost money. The rule was still holding gold for most of the 2026 fall, so it did not reduce the drawdown.
+The rule lost money on all four trades it held in 2021 and 2022, when gold moved sideways. One of the seven trades, October 2023 to July 2026, made 106%. The other six together lost money. The rule was still holding gold for most of the 2026 fall, so it did not reduce the drawdown.
 
 Shifting signals by two days gives 52% and paying interest on cash gives 48%. 50/200 was the worst of 15 pairs over this period, and five pairs beat buy and hold, but that is only known afterwards.
 
@@ -111,7 +111,7 @@ Returns are arithmetic averages in excess of cash. Every strategy's interval inc
 
 On gold, 50/200 ranked first of 15 pairs before 2015 and 13th afterwards. The rank correlation between the two periods is -0.37. The pairs are similar to each other, so this is a warning rather than proof.
 
-Going to cash instead of short did better (held-out Sharpe 0.39) but still trailed holding gold. With zero costs the held-out Sharpe is 0.11.
+Going to cash instead of short did better (held-out Sharpe 0.38) but still trailed holding gold. With zero costs the held-out Sharpe is 0.11.
 
 ### Trend
 
