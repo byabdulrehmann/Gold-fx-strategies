@@ -2,18 +2,22 @@
 
 Backtests of an EWMA crossover on gold, simple day-trading rules on gold, and trend and carry on gold and currencies. None of them showed a reliable edge after costs.
 
-| Test | Period | Result |
-|---|---|---|
-| EWMA 50/200 on daily gold | 2021 to 2026 | $1,000 became $1,431. Buy and hold: $1,924 |
-| Day trading gold, Asian session | 2021 to 2026 | $1,000 became $91 to $115 |
-| Day trading gold, New York session | 2021 to 2026 | $1,000 became $304 to $1,018 |
-| EWMA, trend and carry, long and short | 2015 to 2026, held out | Sharpe between -0.33 and 0.07 |
+| Test | Timeframe | Period | Result |
+|---|---|---|---|
+| EWMA 50/200 on gold | Daily candles | January 2021 to December 2026 | $1,000 became $1,431. Buy and hold: $1,924 |
+| Day trading gold, Asian session | 15-minute candles | January 2021 to December 2026 | $1,000 became $91 to $115 |
+| Day trading gold, New York session | 15-minute candles | January 2021 to December 2026 | $1,000 became $304 to $1,018 |
+| EWMA, trend and carry, long and short | Daily prices, traded weekly | 2003 to 2026, result from 2015 on | Sharpe between -0.33 and 0.07 |
 
 All results are after costs. Data ends on 24 December 2026.
+
+Some charts group the data into weekly, monthly or quarterly candles to stay readable. The tests themselves use the timeframes above.
 
 In the charts, hollow candles closed at or above their open and filled candles closed below it. Balance candles open at the previous close.
 
 ## 1. EWMA crossover on gold
+
+Timeframe: daily candles, January 2021 to December 2026.
 
 ![Replay of the crossover, 2021 to 2026](results/replay.gif)
 
@@ -40,6 +44,8 @@ The rule lost money on all four trades it held in 2021 and 2022, when gold moved
 Shifting signals by two days gives 52% and paying interest on cash gives 48%. 50/200 was the worst of 15 pairs over this period, and five pairs beat buy and hold, but that is only known afterwards.
 
 ## 2. Day trading gold with $1,000
+
+Timeframe: 15-minute candles, January 2021 to December 2026.
 
 ![Balance by session and rule](results/sessions.png)
 
@@ -89,6 +95,8 @@ Half the measured spread was about 1 basis point. At that cost the best rule, th
 With $1,000 and a normal first-hour stop, the smallest lot risks about 1.4% in the Asian session and 2.5% in New York. Gold's range changes quickly, so rerun this on newer data before using it.
 
 ## 3. Long test, 2003 to 2026
+
+Timeframe: daily prices, traded weekly, 2003 to 2026.
 
 This test covers gold and seven currencies, with 2015 onwards held out. Positions can be long or short, are sized by risk, trade weekly one day after the signal, and pay overnight interest.
 

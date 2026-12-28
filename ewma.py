@@ -13,7 +13,7 @@ PERIODS = {"Full": slice(None), "Design": slice(None, "2014-12-31"), "Held-out":
 
 def plot_signal(returns):
     fig, ax = new_chart("Gold with 50-day and 200-day EWMA",
-                        "Excess-return index, monthly candles. Shaded: short.")
+                        "Excess-return index. Tested on daily prices, drawn monthly. Shaded: short.")
     fast, slow = (a["XAU"].loc["2019":] for a in bt.crossover_averages(returns, *bt.CROSSOVER))
     index = (1 + returns["XAU"]).cumprod()
     candles.draw(ax, candles.from_line(index.loc["2019":], "ME", index.loc[:"2018"].iloc[-1]))

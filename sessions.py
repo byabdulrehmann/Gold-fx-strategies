@@ -126,7 +126,7 @@ def preparation(split, year=2026):
 
 def plot(accounts, table):
     fig, axes = plt.subplots(2, 3, figsize=(14, 8), sharex=True, sharey=True, layout="constrained")
-    fig.suptitle("Day trading gold from $1,000, after costs, monthly", x=0.01, ha="left")
+    fig.suptitle("Day trading gold from $1,000, 2021 to 2026, after costs. Tested on 15-minute candles, drawn monthly", x=0.01, ha="left")
     for ax, (session, rule) in zip(axes.flat, accounts):
         ax.set_title(f"{session}, {rule.lower()}, ${table.loc[(session, rule), '$1,000 became']:,.0f}")
         ax.axhline(START_BALANCE, color=GREY, lw=0.6)
@@ -167,7 +167,7 @@ def plot_trades(split):
 
 
 def print_report(table, prep, hold):
-    print("Day trading gold with $1,000, January 2021 to 24 December 2026, after costs")
+    print("Day trading gold with $1,000, 15-minute candles, January 2021 to 24 December 2026, after costs")
     print(f"\n{'':22}{'Balance':>9}{'Wins':>7}{'Drawdown':>11}{'Taken':>8}{'Losing run':>12}")
     for (session, rule), r in table.iterrows():
         print(f"{session:10}{rule:12}{r['$1,000 became']:>9,.0f}{r['Win rate']:>7.0%}{r['Worst fall']:>11.0%}"

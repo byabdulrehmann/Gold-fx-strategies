@@ -57,7 +57,7 @@ def panels(rows, columns, title, subtitle, figsize):
 
 
 def plot_growth(books, title, note, file):
-    fig, axes = panels(1, 2, title, "$1,000 in excess of cash, after costs, log scale. Quarterly candles. "
+    fig, axes = panels(1, 2, title, "$1,000 in excess of cash, after costs, log scale. Tested on daily prices, drawn quarterly. "
                        f"Shaded from 2015: held-out period.{note}", (12, 5.6))
     balance = 1000 * (1 + books).cumprod()
     for ax, (name, line) in zip(axes, balance.items()):
@@ -75,7 +75,7 @@ def plot_growth(books, title, note, file):
 
 def plot_shift(table, title, file):
     """One candle per setting: opens at the Sharpe before 2015 and closes at the Sharpe after it."""
-    fig, ax = new_chart(title, "After costs. Open is 2003 to 2014, close is 2015 to 2026. Filled candles fell, hollow ones rose.")
+    fig, ax = new_chart(title, "Daily prices, after costs. Open is 2003 to 2014, close is 2015 to 2026. Filled candles fell, hollow ones rose.")
     ohlc = pd.DataFrame({"Open": table["Design"], "Close": table["Held-out"]})
     ohlc["High"], ohlc["Low"] = ohlc.max(axis=1), ohlc.min(axis=1)
     x = np.arange(len(ohlc))
@@ -94,7 +94,7 @@ def plot_shift(table, title, file):
 
 def plot_carry_parts(parts):
     fig, axes = panels(2, 2, "Carry return by source",
-                       "Running total, % of equity, not compounded. Quarterly candles. Shaded from 2015: held-out period.",
+                       "Running total, % of equity, not compounded. Tested on daily prices, drawn quarterly. Shaded from 2015: held-out period.",
                        (12, 7.6))
     for ax, (name, line) in zip(axes, (100 * parts.cumsum()).items()):
         ax.set_title(f"{name}, {line.iloc[-1]:+.0f}%")

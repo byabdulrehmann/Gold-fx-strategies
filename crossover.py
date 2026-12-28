@@ -62,7 +62,7 @@ def averages_example():
 
 
 def print_report(table, result, trades, rank, pairs):
-    print(f"EWMA 50/200 crossover on gold, {table.index[0]:%d %b %Y} to {table.index[-1]:%d %b %Y}")
+    print(f"EWMA 50/200 crossover on gold, daily candles, {table.index[0]:%d %b %Y} to {table.index[-1]:%d %b %Y}")
 
     print("\nExample with made-up prices")
     print(f"{'':8}{'Price':>8}{'Fast':>9}{'Slow':>9}  Signal")
@@ -107,7 +107,7 @@ def plot_report(table, result, bars):
 
 def draw_gold(ax, table, weeks):
     """Weekly gold candles with both averages, shaded while the rule holds gold, and every trade marked."""
-    ax.set_title("Gold, US dollars an ounce, weekly. Shaded: holding gold")
+    ax.set_title("Gold, US dollars an ounce. Tested on daily candles, drawn weekly. Shaded: holding gold")
     ax.fill_between(table.index, 0, 1, where=table["Position"] == 1, transform=ax.get_xaxis_transform(),
                     color=SHADE, lw=0, zorder=0)
     candles.draw(ax, weeks)
